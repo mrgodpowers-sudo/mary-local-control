@@ -119,6 +119,11 @@ const elements = {
   airPump: document.querySelector('#airPump'),
   airPumpValue: document.querySelector('#airPumpValue'),
   accentColor: document.querySelector('#accentColor'),
+  accentEffectPreset: document.querySelector('#accentEffectPreset'),
+  accentEffectDescription: document.querySelector('#accentEffectDescription'),
+  accentEffectStatus: document.querySelector('#accentEffectStatus'),
+  accentEffectStartButton: document.querySelector('#accentEffectStartButton'),
+  accentEffectStopButton: document.querySelector('#accentEffectStopButton'),
   frontTemp: document.querySelector('#frontTemp'),
   middleTemp: document.querySelector('#middleTemp'),
   rearTemp: document.querySelector('#rearTemp'),
@@ -182,6 +187,64 @@ let lastDiagnostic = null;
 let commandConfirmationInProgress = false;
 let latestStatusData = null;
 let pendingPortableBackup = null;
+let accentEffectToken = 0;
+let accentEffectPromise = null;
+let accentEffectRunning = false;
+let accentEffectStopping = false;
+let accentEffectRestore = null;
+
+const accentEffectPresets = {
+  'gentle-pulse': {
+    label: 'Gentle pulse',
+    description: 'Slowly brightens and dims the selected accent color.',
+    colorSource: 'accent'
+  },
+  'ocean-drift': {
+    label: 'Ocean drift',
+    description: 'Moves slowly through deep blue, ocean blue, teal, and aqua.',
+    colors: ['#062A4A', '#075985', '#0E7490', '#14B8A6', '#67E8F9', '#0E7490']
+  },
+  'sunset-glow': {
+    label: 'Sunset glow',
+    description: 'Cycles through warm amber, orange, coral, and soft magenta.',
+    colors: ['#7C2D12', '#C2410C', '#F59E0B', '#FB7185', '#BE185D', '#C2410C']
+  },
+  'forest-shimmer': {
+    label: 'Forest shimmer',
+    description: 'Blends dark forest green, leaf green, lime, and a soft return.',
+    colors: ['#052E16', '#166534', '#22C55E', '#84CC16', '#22C55E', '#166534']
+  },
+  'lavender-dream': {
+    label: 'Lavender dream',
+    description: 'Drifts through violet, lavender, orchid, and dusky purple.',
+    colors: ['#2E1065', '#6D28D9', '#A855F7', '#E879F9', '#9333EA', '#6D28D9']
+  },
+  'rainbow-drift': {
+    label: 'Rainbow drift',
+    description: 'A relaxed tour through six colors without rapid flashing.',
+    colors: ['#EF4444', '#F59E0B', '#84CC16', '#14B8A6', '#3B82F6', '#A855F7']
+  },
+  candlelight: {
+    label: 'Candlelight',
+    description: 'A warm, gently changing amber glow inspired by candlelight.',
+    colors: ['#401300', '#7C2D12', '#B45309', '#F59E0B', '#FBBF24', '#B45309']
+  },
+  moonlight: {
+    label: 'Moonlight',
+    description: 'Moves between midnight blue and a cool, pale blue glow.',
+    colors: ['#030712', '#111C44', '#1E3A8A', '#60A5FA', '#BFDBFE', '#1E3A8A']
+  },
+  'top-front-wave': {
+    label: 'Top/front wave',
+    description: 'Passes the selected color slowly between the top and front lights.',
+    split: 'wave'
+  },
+  'aurora-split': {
+    label: 'Aurora split',
+    description: 'Swaps teal and violet between the top and front lights.',
+    split: 'aurora'
+  }
+};
 
 function showAppView(viewName, savePreference = true) {
   const validView = ['dashboard', 'health', 'setup', 'how-to'].includes(viewName)
@@ -2409,6 +2472,7 @@ function setConnection(state, text) {
   });
   elements.scheduleApplyButton.disabled = disabled;
   elements.growPlanApplyButton.disabled = disabled || !currentGrowPlan;
+  updateAccentEffectControls();
   updateDiagnosticForm();
 }
 
@@ -2947,6 +3011,7 @@ async function sendCommand(body) {
     pending.button.textContent = `${pending.label} — Requesting…`;
   }
   commandConfirmationInProgress = true;
+  updateAccentEffectControls();
   elements.deviceSelect.disabled = true;
   document.querySelectorAll('[data-command]').forEach((button) => {
     button.disabled = true;
@@ -3002,6 +3067,224 @@ async function sendCommand(body) {
   } finally {
     commandConfirmationInProgress = false;
     elements.deviceSelect.disabled = false;
+    updateAccentEffectControls();
+  }
+}
+
+function selectedAccentScope() {
+  return document.querySelector('input[name="accentScope"]:checked')?.value || 'all';
+}
+
+function normalizeAccentColor(color) {
+  const value = String(color || '').replace(/^#/, '').toUpperCase();
+  return /^[0-9A-F]{6}$/.test(value) ? `#${value}` : '#66FF99';
+}
+
+function scaleAccentColor(color, scale) {
+  const value = normalizeAccentColor(color).slice(1);
+  const channels = [0, 2, 4].map((offset) =>
+    Math.max(
+      0,
+      Math.min(
+        255,
+        Math.round(Number.parseInt(value.slice(offset, offset + 2), 16) * scale)
+      )
+    )
+  );
+  return `#${channels
+    .map((channel) => channel.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+function accentEffectFrames(preset, scope, baseColor) {
+  if (preset.colorSource === 'accent') {
+    return [0.2, 0.38, 0.58, 0.8, 1, 0.8, 0.58, 0.38].map((scale) => ({
+      commands: [{ scope, color: scaleAccentColor(baseColor, scale) }]
+    }));
+  }
+
+  if (preset.split === 'wave') {
+    const dim = scaleAccentColor(baseColor, 0.08);
+    const soft = scaleAccentColor(baseColor, 0.45);
+    return [
+      { commands: [{ scope: 'top', color: baseColor }, { scope: 'front', color: dim }] },
+      { commands: [{ scope: 'top', color: soft }, { scope: 'front', color: soft }] },
+      { commands: [{ scope: 'top', color: dim }, { scope: 'front', color: baseColor }] },
+      { commands: [{ scope: 'top', color: soft }, { scope: 'front', color: soft }] }
+    ];
+  }
+
+  if (preset.split === 'aurora') {
+    return [
+      { commands: [{ scope: 'top', color: '#14B8A6' }, { scope: 'front', color: '#7C3AED' }] },
+      { commands: [{ scope: 'top', color: '#22C55E' }, { scope: 'front', color: '#C026D3' }] },
+      { commands: [{ scope: 'top', color: '#7C3AED' }, { scope: 'front', color: '#14B8A6' }] },
+      { commands: [{ scope: 'top', color: '#C026D3' }, { scope: 'front', color: '#22C55E' }] }
+    ];
+  }
+
+  return preset.colors.map((color) => ({
+    commands: [{ scope, color }]
+  }));
+}
+
+function updateAccentEffectDescription() {
+  const preset = accentEffectPresets[elements.accentEffectPreset.value];
+  elements.accentEffectDescription.textContent =
+    preset?.description || 'Choose a slow accent-light animation.';
+}
+
+function updateAccentEffectControls() {
+  const online = elements.connection.dataset.state === 'online';
+  elements.accentEffectPreset.disabled =
+    !online || accentEffectRunning || accentEffectStopping || commandConfirmationInProgress;
+  elements.accentEffectStartButton.disabled =
+    !online || accentEffectRunning || accentEffectStopping || commandConfirmationInProgress;
+  elements.accentEffectStopButton.disabled = !accentEffectRunning || accentEffectStopping;
+  elements.accentEffectStatus.textContent = accentEffectStopping
+    ? 'Stopping…'
+    : accentEffectRunning
+      ? 'Running'
+      : 'Stopped';
+}
+
+async function sendAccentEffectFrame(deviceId, scope, color) {
+  const response = await fetch('/api/command', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Mary-Control': 'local'
+    },
+    body: JSON.stringify({
+      deviceId,
+      command: 'accent',
+      scope,
+      color,
+      effectFrame: true
+    })
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Accent-light effect command failed');
+  if (!data.ok) throw new Error(data.message || 'Mary rejected an accent-light effect color');
+}
+
+function waitForAccentEffect(ms, token) {
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const check = () => {
+      if (token !== accentEffectToken || Date.now() - startedAt >= ms) {
+        resolve();
+        return;
+      }
+      setTimeout(check, Math.min(250, ms));
+    };
+    check();
+  });
+}
+
+async function runAccentEffect(token, preset, scope, baseColor, deviceId) {
+  const frames = accentEffectFrames(preset, scope, baseColor);
+  const deadline = Date.now() + 120_000;
+  let frameIndex = 0;
+
+  try {
+    while (token === accentEffectToken && Date.now() < deadline) {
+      while (commandConfirmationInProgress && token === accentEffectToken) {
+        await waitForAccentEffect(300, token);
+      }
+      if (token !== accentEffectToken) break;
+
+      const frame = frames[frameIndex % frames.length];
+      for (const command of frame.commands) {
+        if (token !== accentEffectToken) break;
+        await sendAccentEffectFrame(deviceId, command.scope, command.color);
+      }
+      frameIndex += 1;
+      if (token === accentEffectToken) {
+        await waitForAccentEffect(1800, token);
+      }
+    }
+
+    if (token === accentEffectToken && accentEffectRestore) {
+      await sendAccentEffectFrame(
+        accentEffectRestore.deviceId,
+        accentEffectRestore.scope,
+        accentEffectRestore.color
+      );
+      showToast(`${preset.label} finished; the static accent color was restored`);
+    }
+  } catch (error) {
+    if (token === accentEffectToken) {
+      showToast(`${preset.label} stopped: ${error.message}`, true);
+    }
+  } finally {
+    if (token === accentEffectToken) {
+      accentEffectRunning = false;
+      accentEffectStopping = false;
+      accentEffectRestore = null;
+      updateAccentEffectControls();
+    }
+  }
+}
+
+function startAccentEffect() {
+  if (accentEffectRunning || accentEffectStopping) return;
+  if (elements.connection.dataset.state !== 'online') {
+    showToast('Mary must be online before starting an accent-light effect', true);
+    return;
+  }
+
+  const preset = accentEffectPresets[elements.accentEffectPreset.value];
+  if (!preset) return;
+  const scope = selectedAccentScope();
+  const baseColor = normalizeAccentColor(elements.accentColor.value);
+  const usesBothLights = Boolean(preset.split);
+  const token = ++accentEffectToken;
+
+  accentEffectRestore = {
+    deviceId: activeDeviceId,
+    scope: usesBothLights ? 'all' : scope,
+    color: baseColor
+  };
+  accentEffectRunning = true;
+  accentEffectStopping = false;
+  updateAccentEffectControls();
+  showToast(`${preset.label} started for up to two minutes`);
+
+  const promise = runAccentEffect(token, preset, scope, baseColor, activeDeviceId);
+  accentEffectPromise = promise;
+  promise.finally(() => {
+    if (accentEffectPromise === promise) accentEffectPromise = null;
+  });
+}
+
+async function stopAccentEffect({ restore = true, announce = true } = {}) {
+  if (!accentEffectRunning && !accentEffectPromise) return;
+
+  const runningPromise = accentEffectPromise;
+  const restoreTarget = accentEffectRestore;
+  accentEffectToken += 1;
+  accentEffectRunning = false;
+  accentEffectStopping = true;
+  updateAccentEffectControls();
+
+  if (runningPromise) await runningPromise.catch(() => {});
+
+  try {
+    if (restore && restoreTarget) {
+      await sendAccentEffectFrame(
+        restoreTarget.deviceId,
+        restoreTarget.scope,
+        restoreTarget.color
+      );
+    }
+    if (announce) showToast('Accent-light effect stopped; the static color was restored');
+  } catch (error) {
+    showToast(`Effect stopped, but the static color could not be restored: ${error.message}`, true);
+  } finally {
+    accentEffectStopping = false;
+    accentEffectRestore = null;
+    updateAccentEffectControls();
   }
 }
 
@@ -3260,7 +3543,7 @@ elements.growPlanApplyButton.addEventListener('click', () => {
 });
 
 document.querySelectorAll('[data-command]').forEach((button) => {
-  button.addEventListener('click', () => {
+  button.addEventListener('click', async () => {
     const command = button.dataset.command;
 
     if (command === 'standby') {
@@ -3336,7 +3619,8 @@ document.querySelectorAll('[data-command]').forEach((button) => {
         })
       );
     } else if (command === 'accent-apply') {
-      const scope = document.querySelector('input[name="accentScope"]:checked').value;
+      await stopAccentEffect({ restore: false, announce: false });
+      const scope = selectedAccentScope();
       sendCommand({
         command: 'accent',
         scope,
@@ -3345,6 +3629,10 @@ document.querySelectorAll('[data-command]').forEach((button) => {
     }
   });
 });
+
+elements.accentEffectPreset.addEventListener('change', updateAccentEffectDescription);
+elements.accentEffectStartButton.addEventListener('click', startAccentEffect);
+elements.accentEffectStopButton.addEventListener('click', () => stopAccentEffect());
 
 elements.notificationButton.addEventListener('click', async () => {
   if (!('Notification' in window)) return;
@@ -3384,6 +3672,7 @@ elements.scheduleApplyButton.addEventListener('click', () => {
 elements.refreshButton.addEventListener('click', refreshStatus);
 
 elements.deviceSelect.addEventListener('change', async () => {
+  await stopAccentEffect();
   activeDeviceId = elements.deviceSelect.value;
   localStorage.setItem('maryActiveDeviceId', activeDeviceId);
   renderMaintenance();
@@ -3421,6 +3710,8 @@ elements.profileSaveButton.addEventListener('click', async () => {
 showAppView(localStorage.getItem('maryActiveView') || 'dashboard', false);
 updateNotificationButton();
 updateScheduleTemperatureEquivalents();
+updateAccentEffectDescription();
+updateAccentEffectControls();
 loadDevices();
 refreshTimer = setInterval(() => {
   if (document.visibilityState !== 'visible' || commandConfirmationInProgress) return;
