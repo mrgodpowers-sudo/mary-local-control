@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0f1a13">
+  <title>Mary Local Control</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div>
+      <p class="eyebrow">Local cabinet control</p>
+      <h1>Mary</h1>
+    </div>
+    <div class="header-actions">
+      <label class="device-picker">
+        <span>Cabinet</span>
+        <select id="deviceSelect" aria-label="Select Mary cabinet"></select>
+      </label>
+    <div class="connection" id="connection" data-state="loading">
+      <span class="connection-dot" aria-hidden="true"></span>
+      <span id="connectionText">Checking connection…</span>
+    </div>
+    </div>
+  </header>
+
+  <nav class="app-tabs" aria-label="Application sections" role="tablist">
+    <button class="app-tab is-active" id="dashboardTabButton" type="button" role="tab" aria-selected="true" aria-controls="dashboardView">Dashboard</button>
+    <button class="app-tab" id="howToTabButton" type="button" role="tab" aria-selected="false" aria-controls="howToView">How to</button>
+  </nav>
+
+  <main id="dashboardView" class="app-view" role="tabpanel" aria-labelledby="dashboardTabButton">
+    <section class="hero panel">
+      <div>
+        <p class="eyebrow">Current state</p>
+        <h2 id="mode">—</h2>
+        <p class="hero-copy" id="statusCopy">Reading Mary’s factory telemetry.</p>
+      </div>
+      <div class="hero-mark" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+    </section>
+
+    <section aria-labelledby="environmentHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Live telemetry</p>
+          <h2 id="environmentHeading">Environment</h2>
+        </div>
+        <p id="updatedAt">Waiting for data</p>
+      </div>
+      <div class="metrics">
+        <article class="metric">
+          <span class="metric-label">Ambient</span>
+          <strong id="ambientTemp">—</strong>
+          <span>°C / °F</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">Humidity</span>
+          <strong id="humidity">—</strong>
+          <span>% RH</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">Water level</span>
+          <strong id="waterLevel">—</strong>
+          <span id="waterLevelUnit">sensor</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">PCB</span>
+          <strong id="pcbTemp">—</strong>
+          <span>°C / °F</span>
+        </article>
+      </div>
+    </section>
+
+    <section class="dashboard-grid" aria-label="Mary controls">
+      <article class="panel control-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Cabinet state</p>
+            <h2>Operating mode</h2>
+          </div>
+          <span class="sensor-chip" id="climateState">Climate —</span>
+        </div>
+        <p class="muted">StandBy is the safe idle state. Growing enables the cabinet’s normal automation.</p>
+        <div class="button-row">
+          <button class="button secondary" id="standbyButton" data-command="standby" aria-pressed="false">StandBy</button>
+          <button class="button secondary" id="growingButton" data-command="growing" aria-pressed="false">Enter Growing</button>
+        </div>
+      </article>
+
+      <article class="panel control-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Temperature management</p>
+            <h2>Climate control</h2>
+          </div>
+          <span class="sensor-chip" id="acState">Off</span>
+        </div>
+        <p class="muted">Manual cooling or heating. An active grow recipe automatically uses its day and night temperature targets.</p>
+        <div class="button-row button-row-three">
+          <button class="button secondary" id="climateOffButton" data-command="climate-off" aria-pressed="false">Off</button>
+          <button class="button secondary" id="climateCoolButton" data-command="climate-cool" aria-pressed="false">Cool</button>
+          <button class="button secondary" id="climateHeatButton" data-command="climate-heat" aria-pressed="false">Heat</button>
+        </div>
+      </article>
+
+      <article class="panel control-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Electrochromic panel</p>
+            <h2>Glass</h2>
+          </div>
+          <span class="sensor-chip" id="glassState">—</span>
+        </div>
+        <p class="muted">Switch the front glass between clear and privacy-fogged states.</p>
+        <div class="button-row">
+          <button class="button secondary" id="glassFogButton" data-command="glass-fog" aria-pressed="false">Fog glass</button>
+          <button class="button secondary" id="glassClearButton" data-command="glass-clear" aria-pressed="false">Clear glass</button>
+        </div>
+      </article>
+
+      <article class="panel control-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Cabinet illumination</p>
+            <h2>Grow lights</h2>
+          </div>
+          <output id="growLightValue" for="growLight">0%</output>
+        </div>
+        <label class="range-label" for="growLight">
+          Requested brightness
+          <input id="growLight" type="range" min="0" max="100" step="5" value="0">
+        </label>
+        <div class="warning">High-intensity light: close the cabinet door before turning this on.</div>
+        <div class="button-row">
+          <button class="button secondary" id="growOffButton" data-command="grow-off" aria-pressed="false">Lights off</button>
+          <button class="button secondary" id="growOnButton" data-command="grow-apply" aria-pressed="false">Apply brightness</button>
+        </div>
+      </article>
+
+      <article class="panel control-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Root oxygenation</p>
+            <h2>Air pump</h2>
+          </div>
+          <output id="airPumpValue" for="airPump">Off</output>
+        </div>
+        <label class="field-label" for="airPump">
+          Factory pump level
+          <select id="airPump">
+            <option value="0">Off</option>
+            <option value="25">Quiet (25)</option>
+            <option value="40">Default (40)</option>
+            <option value="110">Maximum (110)</option>
+          </select>
+        </label>
+        <div class="button-row">
+          <button class="button secondary" id="airOffButton" data-command="air-off" aria-pressed="false">Pump off</button>
+          <button class="button secondary" id="airOnButton" data-command="air-apply" aria-pressed="false">Apply level</button>
+        </div>
+      </article>
+
+      <article class="panel control-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Local alerts</p>
+            <h2>Maintenance reminders</h2>
+          </div>
+          <span class="sensor-chip" id="waterSensorState">Checking</span>
+        </div>
+        <p class="muted" id="waterReminderCopy">Reading the reservoir sensor.</p>
+        <ul class="maintenance-list" id="maintenanceList"></ul>
+        <button class="button secondary full-width" id="notificationButton">Enable browser reminders</button>
+        <p class="microcopy">Reminders appear while this dashboard is open.</p>
+      </article>
+
+      <article class="panel control-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Manual water transfer</p>
+            <h2>Water pump</h2>
+          </div>
+          <span class="sensor-chip" id="waterPumpState">Stopped</span>
+        </div>
+        <div class="warning">The level sensor is not a pump interlock. Stay with Mary, physically check the complete water path, and use Pump off immediately if flow is obstructed.</div>
+        <div class="button-row">
+          <button class="button secondary" id="waterOffButton" data-command="water-off" aria-pressed="false">Pump off</button>
+          <button class="button primary" id="waterStartButton" data-command="water-start" aria-pressed="false">Start pump (max 5 min)</button>
+        </div>
+        <details class="inline-diagnostic">
+          <summary>Testing an unverified pump?</summary>
+          <p>Use this short diagnostic before a full drain on a cabinet whose pump operation has not been confirmed.</p>
+          <button class="button secondary full-width" id="waterTestButton" data-command="water-test">Run 3-second diagnostic</button>
+        </details>
+        <div class="water-hardware-profile">
+          <p class="microcopy">Pump Start and Diagnostic are available only when this cabinet’s water hardware is enabled.</p>
+          <label class="profile-toggle">
+            <input id="waterHardwareToggle" type="checkbox">
+            Water-level sensor and water-transfer pump are functional on this cabinet
+          </label>
+          <button class="button secondary full-width" id="profileSaveButton">Save water-hardware setting</button>
+        </div>
+      </article>
+
+      <article class="panel control-card schedule-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Factory automation</p>
+            <h2>Grow schedule</h2>
+          </div>
+          <span class="sensor-chip" id="scheduleState">Not saved</span>
+        </div>
+        <div class="schedule-fields">
+          <label>
+            Recipe starting point
+            <select id="schedulePreset">
+              <option value="custom">Custom</option>
+              <option value="gentle-start">Gentle start / seedlings</option>
+              <option value="leafy-greens">Leafy greens and herbs</option>
+              <option value="vegetative">Vegetative growth</option>
+              <option value="flowering">Flowering / fruiting</option>
+            </select>
+          </label>
+          <label>
+            Lights on
+            <input id="scheduleStart" type="time" value="08:00">
+          </label>
+          <label>
+            Lights off
+            <input id="scheduleEnd" type="time" value="20:00">
+          </label>
+          <label>
+            Spectrum
+            <select id="scheduleSpectrum">
+              <option value="balanced">Balanced</option>
+              <option value="vegetative">Vegetative / cool</option>
+              <option value="flowering">Flowering / warm</option>
+            </select>
+          </label>
+          <label>
+            Brightness
+            <span><input id="scheduleBrightness" type="range" min="10" max="100" step="5" value="35"> <output id="scheduleBrightnessValue">35%</output></span>
+          </label>
+          <label>
+            Day temperature
+            <span><input id="scheduleDayTemperature" type="number" min="18" max="30" step="1" value="25"> °C / <output id="scheduleDayFahrenheit">77 °F</output></span>
+          </label>
+          <label>
+            Night temperature
+            <span><input id="scheduleNightTemperature" type="number" min="15" max="28" step="1" value="20"> °C / <output id="scheduleNightFahrenheit">68 °F</output></span>
+          </label>
+          <label>
+            Airflow
+            <select id="scheduleAirflow">
+              <option value="200">Low</option>
+              <option value="500" selected>Medium</option>
+              <option value="1200">High</option>
+            </select>
+          </label>
+          <label>
+            Root aeration
+            <select id="schedulePumpRatio">
+              <option value="0">Off</option>
+              <option value="50">30 minutes per hour</option>
+              <option value="100">Always on</option>
+            </select>
+          </label>
+        </div>
+        <div class="warning">The water-transfer pump is not used by this recipe. Saving does not start Growing mode.</div>
+        <button class="button primary full-width" id="scheduleApplyButton">Save schedule to Mary</button>
+        <p class="microcopy" id="scheduleCopy">Presets are conservative starting points. Adjust them for the plant variety and growth stage.</p>
+      </article>
+
+      <article class="panel control-card accent-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Status lighting</p>
+            <h2>Accent color</h2>
+          </div>
+          <input id="accentColor" class="color-input" type="color" value="#66ff99" aria-label="Accent color">
+        </div>
+        <fieldset class="scope-picker">
+          <legend>Apply to</legend>
+          <label><input type="radio" name="accentScope" value="all" checked> All</label>
+          <label><input type="radio" name="accentScope" value="front"> Front</label>
+          <label><input type="radio" name="accentScope" value="top"> Top</label>
+        </fieldset>
+        <button class="button primary full-width" data-command="accent-apply">Apply accent</button>
+      </article>
+
+      <article class="panel control-card fan-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Carbon-filter airflow</p>
+            <h2>Lower intake and exhaust fans</h2>
+          </div>
+          <span class="sensor-chip" id="fanSystemState">Checking</span>
+        </div>
+        <p class="muted" id="fanSystemCopy">Reading fan targets and tachometer feedback.</p>
+        <dl class="fan-grid">
+          <div><dt>Intake target</dt><dd id="intakeFanStatus">—</dd></div>
+          <div><dt>Exhaust target</dt><dd id="exhaustFanStatus">—</dd></div>
+          <div><dt>Intake tachometers</dt><dd id="intakeFanTach">—</dd></div>
+          <div><dt>Exhaust tachometers</dt><dd id="exhaustFanTach">—</dd></div>
+        </dl>
+        <p class="microcopy">These fans provide chamber airflow through the carbon odour filter. Manual testing remains locked until the factory command is verified.</p>
+      </article>
+
+      <article class="panel control-card locked-card">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Protected controls</p>
+            <h2>Fan calibration</h2>
+          </div>
+          <span class="lock">Locked</span>
+        </div>
+        <p class="muted">Manual fan calibration stays locked because its factory arguments are still unknown. Normal phase airflow remains available through the grow-plan settings.</p>
+      </article>
+    </section>
+
+    <section class="panel grow-builder" aria-labelledby="growBuilderHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Guided setup</p>
+          <h2 id="growBuilderHeading">Build a grow plan</h2>
+        </div>
+        <span class="sensor-chip" id="growPlanState">Preview only</span>
+      </div>
+      <p class="muted">Create a phase-by-phase starting plan. Nothing is sent to Mary until a later, separate confirmation.</p>
+      <div class="grow-profile-fields">
+        <label>
+          Strain or cultivar
+          <input id="growCultivar" type="text" maxlength="80" placeholder="Example: cultivar name">
+        </label>
+        <label>
+          Cultivar type
+          <select id="growCultivarType">
+            <option value="hybrid">Hybrid</option>
+            <option value="indica">Indica</option>
+            <option value="sativa">Sativa</option>
+            <option value="other">Other / unknown</option>
+          </select>
+        </label>
+        <label>
+          Flowering behavior
+          <select id="growFloweringType">
+            <option value="photoperiod">Photoperiod</option>
+            <option value="autoflower">Autoflower / day-neutral</option>
+          </select>
+        </label>
+        <label>
+          Starting material
+          <select id="growOrigin">
+            <option value="seed">Seed</option>
+            <option value="pre-germinated-seed">Pre-germinated seed</option>
+            <option value="clone">Clone</option>
+          </select>
+        </label>
+        <label id="growSeedStateField" hidden>
+          Pre-germinated seed state
+          <select id="growSeedState">
+            <option value="taproot">Taproot visible; not emerged</option>
+            <option value="emerged">Sprout emerged above plug</option>
+          </select>
+        </label>
+        <label>
+          Starting phase
+          <select id="growStartingPhase">
+            <option value="germination">Germination</option>
+            <option value="seedling">Seedling</option>
+            <option value="early-vegetative">Early vegetative</option>
+            <option value="vegetative">Vegetative</option>
+          </select>
+        </label>
+        <label>
+          Daily lights-on time
+          <input id="growLightsOn" type="time" value="06:00">
+        </label>
+        <label id="growHeightTriggerField">
+          Flowering trigger height
+          <select id="growHeightTrigger">
+            <option value="0">Off — duration only</option>
+            <option value="20">20 cm / 7.9 in</option>
+            <option value="25">25 cm / 9.8 in</option>
+            <option value="30">30 cm / 11.8 in</option>
+            <option value="35" selected>35 cm / 13.8 in</option>
+            <option value="40">40 cm / 15.7 in</option>
+            <option value="45">45 cm / 17.7 in</option>
+            <option value="50">50 cm / 19.7 in</option>
+          </select>
+          <small>Photoperiod plans only</small>
+        </label>
+      </div>
+      <div class="warning">Generated values are editable reconstruction defaults, not recovered cultivar-specific Mary recipes. Germination remains dark until you confirm that the seed has sprouted. A flowering-height trigger is checked only after Vegetative minimum duration; maximum duration remains the fallback.</div>
+      <div class="button-row button-row-three">
+        <button class="button secondary" id="growPlanResetButton">Reset builder</button>
+        <button class="button secondary" id="growPlanPreviewButton">Create plan preview</button>
+        <button class="button primary" id="growPlanApplyButton" disabled>Save grow plan to Mary</button>
+      </div>
+      <div class="grow-plan-output" id="growPlanOutput" hidden>
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Proposed Grow Plan</p>
+            <h3 id="growPlanSummary">Grow plan</h3>
+          </div>
+        </div>
+        <p class="microcopy lifecycle-help">Each row is one automatic grow phase. The duration is its earliest and latest transition time. Review the settings, extend or remove added weeks as needed, then use “Save grow plan to Mary” above to apply the preview.</p>
+        <ol class="phase-list" id="growPlanList"></ol>
+      </div>
+    </section>
+
+    <section class="panel detail-panel" aria-labelledby="detailHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Hardware detail</p>
+          <h2 id="detailHeading">Cabinet sensors</h2>
+        </div>
+      </div>
+      <dl class="detail-grid">
+        <div><dt>Front temperature</dt><dd id="frontTemp">—</dd></div>
+        <div><dt>Middle temperature</dt><dd id="middleTemp">—</dd></div>
+        <div><dt>Rear temperature</dt><dd id="rearTemp">—</dd></div>
+        <div><dt>Water temperature</dt><dd id="waterTemp">—</dd></div>
+        <div><dt>Climate-exchange temp</dt><dd id="ceTemp">—</dd></div>
+        <div><dt>Intake target</dt><dd id="intakeFan">—</dd></div>
+        <div><dt>Exhaust target</dt><dd id="exhaustFan">—</dd></div>
+        <div><dt>Firmware</dt><dd id="firmware">—</dd></div>
+      </dl>
+    </section>
+
+    <section class="panel activity-panel" aria-labelledby="activityHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Local audit trail</p>
+          <h2 id="activityHeading">Recent activity</h2>
+        </div>
+        <button class="text-button" id="refreshButton">Refresh now</button>
+      </div>
+      <ol id="activityList" class="activity-list">
+        <li>Waiting for Mary.</li>
+      </ol>
+    </section>
+  </main>
+
+  <main id="howToView" class="app-view how-to-view" role="tabpanel" aria-labelledby="howToTabButton" hidden>
+    <section class="how-hero panel">
+      <p class="eyebrow">Mary user guide</p>
+      <h2>How to operate your cabinet</h2>
+      <p>This page explains what each part of the app does, when to use it, and which settings are only temporary manual controls. Reading this page does not change anything on Mary.</p>
+      <nav class="guide-toc" aria-label="How-to topics">
+        <a href="#normal-grow">Start a grow</a>
+        <a href="#choose-controls">Choose controls</a>
+        <a href="#dashboard-guide">Dashboard sections</a>
+        <a href="#grow-plan-guide">Guided grow plan</a>
+        <a href="#maintenance-guide">Maintenance</a>
+        <a href="#faq-guide">Common questions</a>
+      </nav>
+    </section>
+
+    <section class="guide-section" id="normal-grow" aria-labelledby="normalGrowHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Recommended workflow</p>
+          <h2 id="normalGrowHeading">Start and run a normal grow</h2>
+        </div>
+      </div>
+      <ol class="guide-steps panel">
+        <li><strong>Put Mary in StandBy.</strong><span>This is the safe state for setup, maintenance, and reviewing a new plan.</span></li>
+        <li><strong>Complete Guided grow setup.</strong><span>Select the plant type, starting material, starting phase, lights-on time, and optional flowering-height trigger.</span></li>
+        <li><strong>Select Create plan preview.</strong><span>Review every proposed phase. You can edit a phase or add and remove one-week extensions before saving.</span></li>
+        <li><strong>Select Save grow plan to Mary.</strong><span>This replaces the previously saved schedule. Mary deliberately remains in StandBy.</span></li>
+        <li><strong>Select Enter Growing.</strong><span>Wait for the Growing button to turn green. Mary will then run the saved phase schedule automatically.</span></li>
+        <li><strong>Check Mary daily.</strong><span>Inspect the plant and reservoir, respond to reminders, and use the app to confirm temperature, humidity, and current phase.</span></li>
+      </ol>
+      <div class="guide-callout">
+        <strong>Green means confirmed.</strong>
+        <span>After you select an operating button, it first shows Requesting. It turns green only after Mary reports that state back to the app.</span>
+      </div>
+    </section>
+
+    <section class="guide-section" id="choose-controls" aria-labelledby="chooseControlsHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Choose the right tool</p>
+          <h2 id="chooseControlsHeading">Guided plan, factory schedule, or manual control?</h2>
+        </div>
+      </div>
+      <div class="guide-choice-grid">
+        <article class="guide-card recommended">
+          <span class="guide-badge">Use for most grows</span>
+          <h3>Guided grow setup</h3>
+          <p>Builds a complete multi-phase lifecycle from germination or seedling through flush. It automatically changes light duration, brightness, temperature, airflow, and root aeration as phases advance.</p>
+        </article>
+        <article class="guide-card">
+          <span class="guide-badge">Special purpose</span>
+          <h3>Factory automation</h3>
+          <p>Creates one fixed repeating schedule. Use it for hardware testing, a mother plant kept in vegetative growth, herbs or greens, or another situation that should not progress through a full lifecycle.</p>
+          <p class="guide-caution">Saving it replaces the complete multi-phase plan and leaves Mary in StandBy.</p>
+        </article>
+        <article class="guide-card">
+          <span class="guide-badge">Temporary action</span>
+          <h3>Manual control buttons</h3>
+          <p>Use these to test lights, climate, glass, or the air pump, or for a short maintenance task. While Growing, the active recipe may restore its scheduled setting on the next automation update.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="guide-section" id="dashboard-guide" aria-labelledby="dashboardGuideHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Section by section</p>
+          <h2 id="dashboardGuideHeading">What the Dashboard controls do</h2>
+        </div>
+      </div>
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h3>Current state and Environment</h3>
+          <p>Shows Mary’s reported mode and live cabinet readings. Temperature is shown in Celsius and Fahrenheit. Humidity is relative humidity. Water level is marked unavailable on this cabinet because its water hardware profile is disabled.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Operating mode</h3>
+          <p><strong>StandBy</strong> pauses grow automation and is best for setup or maintenance. <strong>Growing</strong> runs the saved recipe. Use StandBy before changing water, then Enter Growing afterward to resume the current plan.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Climate exchange</h3>
+          <p>Off, Cool, and Heat are manual commands for the cabinet’s temperature-control system. Use them mainly for testing. The saved phase controls normal climate operation while Growing.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Glass</h3>
+          <p>Fog Glass makes the door opaque for privacy; Clear Glass makes it transparent. The green button is the state Mary has confirmed.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Grow lights</h3>
+          <p>Off and On are manual controls. Brightness can be adjusted in steps; on this early cabinet the first clearly visible output is about 10%. The active grow phase normally determines the light hours, spectrum, and brightness.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Root aeration</h3>
+          <p>The air-pump intensity choices are Off, Quiet, Default, and Maximum. A schedule’s root-aeration percentage is different: it controls how much of each hour the pump runs. Automation may restore the phase setting after a manual change.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Lower filter fans</h3>
+          <p>Airflow Low, Medium, and High controls the lower intake/exhaust fans behind the carbon filter. These labels are target levels, not exact RPM. Later flowering phases generally use more airflow for heat, humidity, and odor.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Fan feedback</h3>
+          <p>The tachometer values are raw feedback reported by the fan electronics. They help show whether a fan is responding, but are not calibrated RPM. A zero reading in StandBy does not by itself prove a fan has failed.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Maintenance and water</h3>
+          <p>Tracks daily reservoir checks, a water-and-nutrient-solution change every seven days, root and tubing inspections, and monthly airflow-path cleaning. On a cabinet with verified water hardware, first use the 3-second diagnostic, then Start pump for a supervised transfer; it stops automatically after five minutes and can be stopped sooner with Pump off. This cabinet’s profile is currently disabled, so continue checking and transferring water manually.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Cabinet sensors</h3>
+          <p>Shows the individual temperature probes, fan targets, and firmware version. Mary does not have a built-in pH, EC, or TDS measurement shown by this hardware; use separate meters for nutrient solution checks.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Recent activity</h3>
+          <p>A local audit trail of commands and status changes. Use it to confirm what the app requested and when. It is especially useful if a button appears not to have registered.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Connection indicator</h3>
+          <p>Online means this local controller can communicate with Mary through its device connection. It does not depend on the discontinued Mary login service. If it goes offline, restore the computer’s network connection and allow Mary time to reconnect.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="guide-section" id="grow-plan-guide" aria-labelledby="growPlanGuideHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Guided grow setup</p>
+          <h2 id="growPlanGuideHeading">Understand the lifecycle plan</h2>
+        </div>
+      </div>
+      <div class="guide-grid">
+        <article class="guide-card guide-card-wide">
+          <h3>The phases</h3>
+          <p>Germination, Seedling, Early vegetative, Vegetative, Transition, Early flower, Flower, Hardening, and Flush are separate automatic recipes. Each can have its own duration, light cycle and brightness, temperature, airflow, and aeration.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Starting material</h3>
+          <p>A pre-germinated seed with a visible taproot is still a seed until the sprout emerges above the plug. Choose <strong>Germination</strong> and keep the light off. Once emerged, start at <strong>Seedling</strong>.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Lights-on time</h3>
+          <p>You choose the daily time lights turn on. The app calculates lights-off from the phase’s required number of light hours. For example, an 18-hour phase starting at 6:00 AM ends at midnight.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Photoperiod plants</h3>
+          <p>The plan moves to a shorter flowering light cycle—normally 12 hours on and 12 hours off—to trigger flowering. The uninterrupted dark period matters, so avoid opening the lit cabinet during scheduled darkness.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Autoflower plants</h3>
+          <p>Autoflowers flower by age rather than a shorter light cycle, so the flowering-height trigger is disabled and the plan keeps the appropriate autoflower schedule.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Height trigger</h3>
+          <p>For a photoperiod plan, a 35 cm trigger after day 21 means Mary may leave Vegetative once the plant reaches 35 cm, but never before day 21. If it stays shorter, day 42 is the automatic fallback. A value of Off uses time only.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Extend or shorten a phase</h3>
+          <p><strong>Extend phase 1 week</strong> adds seven days each time you select it, with no fixed limit. <strong>Remove 1-week extension</strong> subtracts one added week at a time and cannot reduce the phase below its original duration.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Load phase into editor</h3>
+          <p>This only copies one phase’s settings into the separate Factory automation editor for inspection or a one-phase schedule. It does not change Mary until you select Save schedule—and doing so replaces the full plan.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Preview versus save</h3>
+          <p>A preview is a draft in the browser. Reset builder restores the original form and phase defaults and removes draft extensions, but does not alter Mary’s saved plan. Saving sends the entire lifecycle to Mary, replaces the previous schedule, and returns or leaves Mary in StandBy. Select Enter Growing only when you are ready to run it.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="guide-section" id="maintenance-guide" aria-labelledby="maintenanceGuideHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Safe routine</p>
+          <h2 id="maintenanceGuideHeading">Water changes and maintenance</h2>
+        </div>
+      </div>
+      <ol class="guide-steps panel">
+        <li><strong>Select StandBy and wait for it to turn green.</strong><span>This confirms normal grow automation has paused.</span></li>
+        <li><strong>Turn off or unplug Mary if the work requires it.</strong><span>Keep water away from power electronics and inspect the reservoir, tubing, and outlet before moving water.</span></li>
+        <li><strong>Check and replace water manually.</strong><span>Use separate pH and nutrient meters as needed. The cabinet does not confirm solution chemistry.</span></li>
+        <li><strong>Reconnect Mary and wait for Online.</strong><span>Confirm that the app is receiving current telemetry.</span></li>
+        <li><strong>Select Enter Growing and wait for green.</strong><span>The saved plan resumes; you do not need to create or save the plan again.</span></li>
+      </ol>
+    </section>
+
+    <section class="guide-section" id="faq-guide" aria-labelledby="faqGuideHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Quick answers</p>
+          <h2 id="faqGuideHeading">Common questions</h2>
+        </div>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary>Why did a manual setting change back by itself?</summary>
+          <p>When Mary is Growing, the saved phase is the authority. Automation can reapply its scheduled light, airflow, climate, or aeration setting after a manual test. Use StandBy for maintenance or edit and save the phase plan for a lasting change.</p>
+        </details>
+        <details>
+          <summary>Does saving a grow plan start the grow?</summary>
+          <p>No. Saving deliberately leaves Mary in StandBy. Select Enter Growing separately and wait for the green confirmed state.</p>
+        </details>
+        <details>
+          <summary>Do phases and light settings change automatically?</summary>
+          <p>Yes, when a complete guided plan is saved and Mary is in Growing. Phase duration—and the optional photoperiod height trigger—determines when it advances. Each new phase applies its own schedule and targets.</p>
+        </details>
+        <details>
+          <summary>When should germination lights turn on?</summary>
+          <p>Keep them off while a seed has only a taproot and has not emerged. After the sprout appears above the plug, advance or rebuild the plan from Seedling so its scheduled light can begin.</p>
+        </details>
+        <details>
+          <summary>Does Mary measure the water’s pH?</summary>
+          <p>No built-in pH reading has been found in this cabinet’s reported hardware. Use a separate calibrated pH meter; use an EC or TDS meter if you also want nutrient-strength readings.</p>
+        </details>
+        <details>
+          <summary>Why are the water-pump start buttons disabled?</summary>
+          <p>The selected cabinet’s Water hardware profile is disabled. Enable it only after confirming that the level sensor, pump, tubing, outlet, and receiving container are functional. Pump off remains available as a safe stop command.</p>
+        </details>
+        <details>
+          <summary>What should I do if a command does not turn green?</summary>
+          <p>Wait a few seconds, check that the connection says Online, select Refresh now, and inspect Recent activity. Do not repeatedly press a water or climate control when you cannot verify the physical result.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirmDialog">
+    <form method="dialog">
+      <p class="eyebrow">Safety check</p>
+      <h2 id="confirmTitle">Confirm action</h2>
+      <p id="confirmCopy"></p>
+      <div class="button-row">
+        <button class="button secondary" value="cancel">Cancel</button>
+        <button class="button primary" id="confirmButton" value="confirm">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

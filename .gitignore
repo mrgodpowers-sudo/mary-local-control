@@ -1,0 +1,17 @@
+.env
+.mary-device.json
+.mary-local-cloud.json
+data.json
+node_modules/
+.npm-cache/
+.particle-tools/
+mary-backups/
+local-cloud/
+reference/
+*.apk
+*.xapk
+*.pem
+*.der
+*.key
+*.log
+*.pid
