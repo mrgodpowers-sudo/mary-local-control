@@ -70,26 +70,27 @@ function readJson(pathname, fallback) {
 }
 
 function createOnboarding(options) {
-  const root = options.root;
+  const codeRoot = options.codeRoot || options.root;
+  const dataRoot = options.dataRoot || options.root;
   const cloudRequest = options.cloudRequest;
   const ownedDevices = options.ownedDevices;
-  const cloudConfigPath = path.join(root, '.mary-local-cloud.json');
-  const cloudDataDir = path.join(root, 'local-cloud', 'data');
-  const onboardingPath = path.join(root, 'local-cloud', 'onboarding.json');
+  const cloudConfigPath = path.join(dataRoot, '.mary-local-cloud.json');
+  const cloudDataDir = path.join(dataRoot, 'local-cloud', 'data');
+  const onboardingPath = path.join(dataRoot, 'local-cloud', 'onboarding.json');
   let operationInProgress = '';
 
   function particleCliPath() {
     const candidates = [
-      path.join(root, 'node_modules', 'particle-cli', 'src', 'index.js'),
-      path.join(root, '.particle-tools', 'node_modules', 'particle-cli', 'src', 'index.js')
+      path.join(codeRoot, 'node_modules', 'particle-cli', 'src', 'index.js'),
+      path.join(dataRoot, '.particle-tools', 'node_modules', 'particle-cli', 'src', 'index.js')
     ];
     return candidates.find((candidate) => fs.existsSync(candidate)) || '';
   }
 
   function serialPortPackage() {
     const candidates = [
-      path.join(root, 'node_modules', 'serialport'),
-      path.join(root, '.particle-tools', 'node_modules', 'serialport')
+      path.join(codeRoot, 'node_modules', 'serialport'),
+      path.join(dataRoot, '.particle-tools', 'node_modules', 'serialport')
     ];
     for (const candidate of candidates) {
       try {

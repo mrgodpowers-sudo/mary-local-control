@@ -2,11 +2,44 @@
 
 const elements = {
   dashboardTabButton: document.querySelector('#dashboardTabButton'),
+  healthTabButton: document.querySelector('#healthTabButton'),
   setupTabButton: document.querySelector('#setupTabButton'),
   howToTabButton: document.querySelector('#howToTabButton'),
   dashboardView: document.querySelector('#dashboardView'),
+  healthView: document.querySelector('#healthView'),
   setupView: document.querySelector('#setupView'),
   howToView: document.querySelector('#howToView'),
+  healthOverall: document.querySelector('#healthOverall'),
+  healthOverallTitle: document.querySelector('#healthOverallTitle'),
+  healthOverallCopy: document.querySelector('#healthOverallCopy'),
+  healthChecks: document.querySelector('#healthChecks'),
+  healthRefreshButton: document.querySelector('#healthRefreshButton'),
+  healthActionTitle: document.querySelector('#healthActionTitle'),
+  healthActionCopy: document.querySelector('#healthActionCopy'),
+  healthActionButton: document.querySelector('#healthActionButton'),
+  healthDashboardButton: document.querySelector('#healthDashboardButton'),
+  healthSupportSummary: document.querySelector('#healthSupportSummary'),
+  healthCopyButton: document.querySelector('#healthCopyButton'),
+  backupExportButton: document.querySelector('#backupExportButton'),
+  backupFileInput: document.querySelector('#backupFileInput'),
+  backupPreview: document.querySelector('#backupPreview'),
+  backupPreviewTitle: document.querySelector('#backupPreviewTitle'),
+  backupPreviewCopy: document.querySelector('#backupPreviewCopy'),
+  backupImportButton: document.querySelector('#backupImportButton'),
+  diagnosticSelect: document.querySelector('#diagnosticSelect'),
+  diagnosticDescription: document.querySelector('#diagnosticDescription'),
+  diagnosticSupervision: document.querySelector('#diagnosticSupervision'),
+  diagnosticDoorField: document.querySelector('#diagnosticDoorField'),
+  diagnosticDoorClosed: document.querySelector('#diagnosticDoorClosed'),
+  diagnosticWaterField: document.querySelector('#diagnosticWaterField'),
+  diagnosticWaterPath: document.querySelector('#diagnosticWaterPath'),
+  diagnosticStartButton: document.querySelector('#diagnosticStartButton'),
+  diagnosticResult: document.querySelector('#diagnosticResult'),
+  diagnosticResultTitle: document.querySelector('#diagnosticResultTitle'),
+  diagnosticResultCopy: document.querySelector('#diagnosticResultCopy'),
+  diagnosticObservation: document.querySelector('#diagnosticObservation'),
+  diagnosticObservedButton: document.querySelector('#diagnosticObservedButton'),
+  diagnosticNotObservedButton: document.querySelector('#diagnosticNotObservedButton'),
   setupOverallStatus: document.querySelector('#setupOverallStatus'),
   setupOverallTitle: document.querySelector('#setupOverallTitle'),
   setupOverallCopy: document.querySelector('#setupOverallCopy'),
@@ -99,8 +132,12 @@ const elements = {
   exhaustFanStatus: document.querySelector('#exhaustFanStatus'),
   intakeFanTach: document.querySelector('#intakeFanTach'),
   exhaustFanTach: document.querySelector('#exhaustFanTach'),
+  growPlantProfile: document.querySelector('#growPlantProfile'),
+  growPlantProfileSummary: document.querySelector('#growPlantProfileSummary'),
   growCultivar: document.querySelector('#growCultivar'),
+  growCultivarTypeField: document.querySelector('#growCultivarTypeField'),
   growCultivarType: document.querySelector('#growCultivarType'),
+  growFloweringTypeField: document.querySelector('#growFloweringTypeField'),
   growFloweringType: document.querySelector('#growFloweringType'),
   growOrigin: document.querySelector('#growOrigin'),
   growSeedStateField: document.querySelector('#growSeedStateField'),
@@ -139,13 +176,20 @@ let currentGrowPlan = null;
 let onboardingStatus = null;
 let onboardingDeviceId = '';
 let onboardingVerificationTimer = null;
+let healthSummaryText = '';
+let fanNoFeedbackSince = 0;
+let lastDiagnostic = null;
+let commandConfirmationInProgress = false;
+let latestStatusData = null;
+let pendingPortableBackup = null;
 
 function showAppView(viewName, savePreference = true) {
-  const validView = ['dashboard', 'setup', 'how-to'].includes(viewName)
+  const validView = ['dashboard', 'health', 'setup', 'how-to'].includes(viewName)
     ? viewName
     : 'dashboard';
   const views = [
     { name: 'dashboard', button: elements.dashboardTabButton, panel: elements.dashboardView },
+    { name: 'health', button: elements.healthTabButton, panel: elements.healthView },
     { name: 'setup', button: elements.setupTabButton, panel: elements.setupView },
     { name: 'how-to', button: elements.howToTabButton, panel: elements.howToView }
   ];
@@ -158,14 +202,21 @@ function showAppView(viewName, savePreference = true) {
   }
   if (savePreference) localStorage.setItem('maryActiveView', validView);
   if (validView === 'setup') refreshOnboardingStatus();
+  if (validView === 'health') refreshHealth();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 elements.dashboardTabButton.addEventListener('click', () => showAppView('dashboard'));
+elements.healthTabButton.addEventListener('click', () => showAppView('health'));
 elements.setupTabButton.addEventListener('click', () => showAppView('setup'));
 elements.howToTabButton.addEventListener('click', () => showAppView('how-to'));
 
-[elements.dashboardTabButton, elements.setupTabButton, elements.howToTabButton].forEach((tab, index, tabs) => {
+[
+  elements.dashboardTabButton,
+  elements.healthTabButton,
+  elements.setupTabButton,
+  elements.howToTabButton
+].forEach((tab, index, tabs) => {
   tab.addEventListener('keydown', (event) => {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault();
@@ -175,6 +226,791 @@ elements.howToTabButton.addEventListener('click', () => showAppView('how-to'));
     nextTab.focus();
   });
 });
+
+function maskedDeviceId(deviceId) {
+  const value = String(deviceId || '');
+  if (value.length < 10) return value || 'Not assigned';
+  return `${value.slice(0, 4)}...${value.slice(-4)}`;
+}
+
+function redactSupportText(value) {
+  return String(value || '').replace(/\b[0-9a-f]{24}\b/gi, (deviceId) =>
+    maskedDeviceId(deviceId)
+  );
+}
+
+function healthDate(value) {
+  if (!value) return 'Not reported';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Not reported' : date.toLocaleString();
+}
+
+function healthCheck(state, title, message) {
+  return { state, title, message };
+}
+
+function fanHealth(sensor) {
+  if (!sensor) {
+    fanNoFeedbackSince = 0;
+    return healthCheck('info', 'Lower fan feedback', 'Waiting for live cabinet telemetry.');
+  }
+
+  if (String(sensor.mode || '').toLowerCase() !== 'growing') {
+    fanNoFeedbackSince = 0;
+    return healthCheck(
+      'info',
+      'Lower fan feedback',
+      `${sensor.mode || 'The current mode'} does not require a lower-fan movement check. The firmware may retain nonzero target values while the fans are stopped.`
+    );
+  }
+
+  const targets = [Number(sensor.inFanS), Number(sensor.outFanS)].filter(Number.isFinite);
+  const feedback = [
+    Number(sensor.inFan1),
+    Number(sensor.inFan2),
+    Number(sensor.outFan1),
+    Number(sensor.outFan2)
+  ].filter(Number.isFinite);
+
+  if (!targets.length || !feedback.length) {
+    fanNoFeedbackSince = 0;
+    return healthCheck(
+      'info',
+      'Lower fan feedback',
+      'This firmware did not provide enough fan data for an automatic check.'
+    );
+  }
+
+  const requested = targets.some((value) => value > 0);
+  const moving = feedback.some((value) => value > 0);
+  if (!requested) {
+    fanNoFeedbackSince = 0;
+    return healthCheck(
+      'info',
+      'Lower fan feedback',
+      'Mary is not currently requesting lower-fan airflow. Zero tachometer values are normal in this state.'
+    );
+  }
+  if (!moving) {
+    if (!fanNoFeedbackSince) fanNoFeedbackSince = Date.now();
+    const elapsedSeconds = Math.floor((Date.now() - fanNoFeedbackSince) / 1000);
+    if (elapsedSeconds < 30) {
+      return healthCheck(
+        'info',
+        'Lower fan feedback',
+        `Airflow is requested. Confirming the zero tachometer reading for ${30 - elapsedSeconds} more seconds before showing a warning.`
+      );
+    }
+    return healthCheck(
+      'warning',
+      'Lower fan feedback',
+      'Airflow is requested, but no lower-fan movement is being reported. Inspect the filter and fan connections.'
+    );
+  }
+  fanNoFeedbackSince = 0;
+  return healthCheck(
+    'pass',
+    'Lower fan feedback',
+    'At least one lower-fan tachometer is reporting movement while airflow is requested.'
+  );
+}
+
+function waterHealth(data) {
+  if (!data.profile?.waterHardwareEnabled) {
+    return healthCheck(
+      'info',
+      'Water monitoring',
+      'Water hardware is disabled for this cabinet. Continue the daily manual reservoir check.'
+    );
+  }
+  if (data.water?.state === 'ok') {
+    return healthCheck('pass', 'Water monitoring', 'The enabled water-level sensor is reporting normally.');
+  }
+  if (data.water?.state === 'low') {
+    return healthCheck('warning', 'Water monitoring', 'The enabled water-level sensor reports low water.');
+  }
+  return healthCheck(
+    'warning',
+    'Water monitoring',
+    'Water hardware is enabled, but the level reading is unavailable. Check the sensor before relying on alerts.'
+  );
+}
+
+function renderHealthChecks(checks) {
+  elements.healthChecks.replaceChildren();
+  for (const check of checks) {
+    const item = document.createElement('li');
+    item.className = 'health-check';
+    item.dataset.state = check.state;
+
+    const icon = document.createElement('span');
+    icon.className = 'health-check-icon';
+    icon.setAttribute('aria-hidden', 'true');
+
+    const copy = document.createElement('div');
+    const title = document.createElement('strong');
+    const message = document.createElement('p');
+    title.textContent = check.title;
+    message.textContent = check.message;
+    copy.append(title, message);
+    item.append(icon, copy);
+    elements.healthChecks.append(item);
+  }
+}
+
+function healthSummary(data, checks) {
+  const sensor = data.sensor || {};
+  const recentWarnings = (data.activity || [])
+    .filter((entry) => entry.kind === 'warning' || entry.kind === 'error')
+    .slice(0, 3)
+    .map((entry) => `- ${healthDate(entry.time)}: ${redactSupportText(entry.message)}`);
+  const fanTargets = [sensor.inFanS, sensor.outFanS]
+    .map((value) => (Number.isFinite(Number(value)) ? String(value) : 'not reported'))
+    .join(' / ');
+  const fanFeedback = [sensor.inFan1, sensor.inFan2, sensor.outFan1, sensor.outFan2]
+    .map((value) => (Number.isFinite(Number(value)) ? String(value) : 'not reported'))
+    .join(' / ');
+  let diagnosticHistory = [];
+  try {
+    const stored = JSON.parse(localStorage.getItem(diagnosticHistoryKey()) || '[]');
+    if (Array.isArray(stored)) diagnosticHistory = stored.slice(0, 5);
+  } catch {
+    diagnosticHistory = [];
+  }
+
+  return [
+    'Mary Local Control support summary',
+    `Created: ${new Date().toLocaleString()}`,
+    `Cabinet: ${data.name || 'Mary'}`,
+    `Device ID: ${maskedDeviceId(data.deviceId)}`,
+    `Local controller: Responding`,
+    `Local cloud: Responding`,
+    `Cabinet assignment: ${data.configured ? 'Configured' : 'Not configured'}`,
+    `Cabinet connection: ${data.connected ? 'Online' : 'Offline'}`,
+    `Last heard: ${healthDate(data.lastHeard)}`,
+    `Firmware: ${sensor.fwVer || 'Not reported'}`,
+    `Operating mode: ${sensor.mode || 'Not reported'}`,
+    `Live telemetry: ${data.sensor ? 'Available' : 'Unavailable'}`,
+    `Grow plan ready: ${data.growingReady ? 'Yes' : 'No'}`,
+    `Water hardware profile: ${data.profile?.waterHardwareEnabled ? 'Enabled' : 'Disabled/manual'}`,
+    `Water sensor: ${data.water?.state || 'Not reported'}`,
+    `Lower fan targets (intake/exhaust): ${fanTargets}`,
+    `Lower fan feedback: ${fanFeedback}`,
+    `Browser reminders: ${
+      'Notification' in window && Notification.permission === 'granted' && remindersEnabled
+        ? 'Enabled'
+        : 'Not enabled'
+    }`,
+    '',
+    'Health checks:',
+    ...checks.map((check) => `- ${check.title}: ${check.state.toUpperCase()} - ${check.message}`),
+    '',
+    'Recent warnings:',
+    ...(recentWarnings.length ? recentWarnings : ['- None recorded']),
+    '',
+    'Supervised hardware observations:',
+    ...(diagnosticHistory.length
+      ? diagnosticHistory.map(
+          (entry) =>
+            `- ${healthDate(entry.time)}: ${redactSupportText(entry.label)} - ${
+              entry.observed ? 'worked' : 'no visible change'
+            }; telemetry ${entry.telemetryObserved ? 'changed' : 'not confirmed'}; safe-state restoration ${
+              entry.restored ? 'confirmed' : 'not confirmed'
+            }`
+        )
+      : ['- None recorded'])
+  ].join('\n');
+}
+
+function setHealthAction(action, title, message, label = '') {
+  elements.healthActionTitle.textContent = title;
+  elements.healthActionCopy.textContent = message;
+  elements.healthActionButton.dataset.action = action;
+  elements.healthActionButton.textContent = label;
+  elements.healthActionButton.hidden = !action;
+  elements.healthDashboardButton.hidden = action === 'dashboard';
+}
+
+function renderHealth(data) {
+  activeWaterHardware = Boolean(data.profile?.waterHardwareEnabled);
+  updateDiagnosticForm();
+  const checks = [
+    healthCheck('pass', 'Local control app', 'This dashboard and its read-only health check are responding.'),
+    healthCheck('pass', 'Private local cloud', 'The local cloud accepted this computer connection.'),
+    data.configured
+      ? healthCheck('pass', 'Cabinet assignment', `${data.name || 'Mary'} is assigned to this computer.`)
+      : healthCheck('fail', 'Cabinet assignment', 'No Mary cabinet is assigned to this local controller.'),
+    data.connected
+      ? healthCheck('pass', 'Mary connection', `Mary is online. Last heard: ${healthDate(data.lastHeard)}.`)
+      : data.configured
+        ? healthCheck('warning', 'Mary connection', 'Mary is assigned but is not currently connected.')
+        : healthCheck('info', 'Mary connection', 'Connection status will be available after a cabinet is assigned.'),
+    data.sensor
+      ? healthCheck('pass', 'Live telemetry', `Live cabinet readings are available in ${data.sensor.mode || 'an unknown'} mode.`)
+      : healthCheck('warning', 'Live telemetry', 'No live sensor report is available from the cabinet.'),
+    data.growingReady
+      ? healthCheck('pass', 'Grow-plan readiness', 'A saved schedule or grow plan is available.')
+      : healthCheck('info', 'Grow-plan readiness', 'No saved schedule or grow plan is ready. Growing mode will remain unavailable.'),
+    waterHealth(data),
+    fanHealth(data.sensor)
+  ];
+
+  renderHealthChecks(checks);
+  const needsAttention = checks.some((check) => check.state === 'fail' || check.state === 'warning');
+  elements.healthOverall.dataset.state = needsAttention ? 'attention' : 'healthy';
+  elements.healthOverallTitle.textContent = needsAttention
+    ? 'Mary needs attention'
+    : 'Core systems look ready';
+  elements.healthOverallCopy.textContent = needsAttention
+    ? 'Review the marked checks and the recommended next step below.'
+    : 'No connection or telemetry fault was found in this read-only check.';
+
+  if (!data.configured) {
+    setHealthAction(
+      'setup',
+      'Set up a Mary cabinet',
+      'Use the USB wizard to read this cabinet ID, install the local-server connection, and send 2.4 GHz Wi-Fi.',
+      'Open setup wizard'
+    );
+  } else if (!data.connected) {
+    setHealthAction(
+      'setup',
+      'Wait 2 to 5 minutes, then recover the connection',
+      'If the top light does not finish white and Mary remains offline, open setup and repeat the USB and Wi-Fi recovery.',
+      'Open setup wizard'
+    );
+  } else if (!data.sensor) {
+    setHealthAction(
+      'refresh',
+      'Power-cycle Mary and check again',
+      'Turn Mary off for 30 seconds, restore power, wait 2 to 5 minutes, then run this read-only check again.',
+      'Run check again'
+    );
+  } else if (!data.growingReady) {
+    setHealthAction(
+      'dashboard',
+      'Create and save a grow plan',
+      'The connection is working, but Growing mode needs a saved schedule or guided grow plan.',
+      'Open grow-plan dashboard'
+    );
+  } else {
+    setHealthAction(
+      'dashboard',
+      'Continue on the dashboard',
+      'The local connection and live telemetry are available. Review any optional water or fan note before starting a grow.',
+      'Open dashboard'
+    );
+  }
+
+  healthSummaryText = healthSummary(data, checks);
+  elements.healthSupportSummary.textContent = healthSummaryText;
+  elements.healthCopyButton.disabled = false;
+}
+
+function renderHealthFailure(message) {
+  const checks = [
+    healthCheck('pass', 'Local control app', 'This dashboard is open and responding.'),
+    healthCheck('fail', 'Private local cloud', message || 'The local cloud did not answer the health check.')
+  ];
+  renderHealthChecks(checks);
+  elements.healthOverall.dataset.state = 'attention';
+  elements.healthOverallTitle.textContent = 'Local Mary service needs attention';
+  elements.healthOverallCopy.textContent =
+    'The dashboard opened, but it could not complete the connection check.';
+  setHealthAction(
+    'refresh',
+    'Restart Mary Local Control and check again',
+    'Close this page, use the Start Mary desktop shortcut, wait for the dashboard to open, and run the check again.',
+    'Run check again'
+  );
+  healthSummaryText = [
+    'Mary Local Control support summary',
+    `Created: ${new Date().toLocaleString()}`,
+    'Local controller: Responding',
+    `Private local cloud: Check failed - ${message || 'No response'}`,
+    'Cabinet status: Not available'
+  ].join('\n');
+  elements.healthSupportSummary.textContent = healthSummaryText;
+  elements.healthCopyButton.disabled = false;
+}
+
+async function refreshHealth() {
+  elements.healthRefreshButton.disabled = true;
+  elements.healthOverall.dataset.state = 'checking';
+  elements.healthOverallTitle.textContent = 'Checking Mary';
+  elements.healthOverallCopy.textContent = 'No hardware commands are being sent.';
+  renderHealthChecks([
+    healthCheck('checking', 'Reading local services', 'Checking the selected cabinet and its latest telemetry.')
+  ]);
+  try {
+    const response = await fetch(deviceUrl('/api/status'), { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The local cloud did not answer.');
+    renderHealth(data);
+  } catch (error) {
+    renderHealthFailure(error.message);
+  } finally {
+    elements.healthRefreshButton.disabled = false;
+  }
+}
+
+elements.healthRefreshButton.addEventListener('click', refreshHealth);
+elements.healthDashboardButton.addEventListener('click', () => showAppView('dashboard'));
+elements.healthActionButton.addEventListener('click', () => {
+  const action = elements.healthActionButton.dataset.action;
+  if (action === 'setup') showAppView('setup');
+  else if (action === 'dashboard') showAppView('dashboard');
+  else if (action === 'refresh') refreshHealth();
+});
+elements.healthCopyButton.addEventListener('click', async () => {
+  if (!healthSummaryText) return;
+  try {
+    await navigator.clipboard.writeText(healthSummaryText);
+    showToast('Support summary copied');
+  } catch {
+    showToast('The browser could not copy the summary. Select the text and copy it manually.', true);
+  }
+});
+
+function portableDiagnosticHistory() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(diagnosticHistoryKey()) || '[]');
+    if (!Array.isArray(stored)) return [];
+    return stored.slice(0, 20).map((entry) => ({
+      time: String(entry.time || ''),
+      diagnostic: String(entry.diagnostic || ''),
+      label: String(entry.label || '').slice(0, 80),
+      observed: Boolean(entry.observed),
+      telemetryObserved: Boolean(entry.telemetryObserved),
+      restored: Boolean(entry.restored)
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function portableMaintenanceTasks() {
+  return readMaintenanceTasks().map((task) => ({
+    id: task.id,
+    nextDue: Number(task.nextDue),
+    lastCompleted: task.lastCompleted || null
+  }));
+}
+
+function downloadJson(filename, value) {
+  const blob = new Blob([`${JSON.stringify(value, null, 2)}\n`], {
+    type: 'application/json'
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function exportPortableBackup() {
+  elements.backupExportButton.disabled = true;
+  elements.backupExportButton.textContent = 'Preparing backup…';
+  try {
+    const requests = [
+      fetch(deviceUrl('/api/status'), { cache: 'no-store' }),
+      fetch('/api/automation/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Mary-Control': 'local'
+        },
+        body: JSON.stringify(scheduleInput())
+      })
+    ];
+    if (currentGrowPlan) {
+      requests.push(
+        fetch('/api/grow-plan/preview', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Mary-Control': 'local'
+          },
+          body: JSON.stringify(currentGrowPlan)
+        })
+      );
+    }
+    const responses = await Promise.all(requests);
+    const [status, automation, growPlan = null] = await Promise.all(
+      responses.map((response) => response.json())
+    );
+    const [statusResponse, automationResponse, growPlanResponse] = responses;
+    if (!statusResponse.ok) throw new Error(status.error || 'Unable to read cabinet settings');
+    if (!automationResponse.ok) {
+      throw new Error(automation.error || 'The current grow schedule is not valid');
+    }
+    if (growPlanResponse && !growPlanResponse.ok) {
+      throw new Error(growPlan.error || 'The current grow-plan draft is not valid');
+    }
+
+    const backup = {
+      format: 'mary-local-control-portable-backup',
+      version: 1,
+      createdAt: new Date().toISOString(),
+      cabinetName: String(status.name || 'Mary').slice(0, 80),
+      contents: {
+        growPlan: growPlan?.plan || null,
+        schedule: automation.config || null,
+        maintenance: portableMaintenanceTasks(),
+        diagnosticHistory: portableDiagnosticHistory(),
+        waterHardwareWasEnabled: Boolean(status.profile?.waterHardwareEnabled)
+      },
+      safety: {
+        containsCredentials: false,
+        waterHardwareProfileIsReferenceOnly: true,
+        hardwareCommandsRequiredAfterImport: true
+      }
+    };
+    const date = new Date().toISOString().slice(0, 10);
+    downloadJson(`mary-portable-backup-${date}.json`, backup);
+    showToast('Portable Mary backup downloaded');
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    elements.backupExportButton.disabled = false;
+    elements.backupExportButton.textContent = 'Export portable backup';
+  }
+}
+
+function validPortableDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function validatedPortableMaintenance(input) {
+  const incoming = Array.isArray(input) ? input : [];
+  const byId = new Map(incoming.map((task) => [String(task.id || ''), task]));
+  return defaultMaintenanceTasks.map((definition) => {
+    const saved = byId.get(definition.id) || {};
+    const nextDue = Number(saved.nextDue);
+    return {
+      ...definition,
+      nextDue: Number.isFinite(nextDue)
+        ? nextDue
+        : Date.now() + definition.initialDelayDays * 24 * 60 * 60 * 1000,
+      lastCompleted: validPortableDate(saved.lastCompleted)
+    };
+  });
+}
+
+function validatedPortableDiagnostics(input) {
+  if (!Array.isArray(input)) return [];
+  const allowed = new Set(['glass', 'grow-light', 'air-pump', 'cooling', 'heating', 'water-pump']);
+  return input
+    .filter((entry) => entry && allowed.has(String(entry.diagnostic || '')))
+    .slice(0, 20)
+    .map((entry) => ({
+      time: validPortableDate(entry.time) || new Date().toISOString(),
+      diagnostic: String(entry.diagnostic),
+      label: String(entry.label || entry.diagnostic).slice(0, 80),
+      observed: Boolean(entry.observed),
+      telemetryObserved: Boolean(entry.telemetryObserved),
+      restored: Boolean(entry.restored)
+    }));
+}
+
+async function validatePortableBackup(file) {
+  if (!file) return;
+  pendingPortableBackup = null;
+  elements.backupImportButton.disabled = true;
+  elements.backupPreview.dataset.state = 'checking';
+  elements.backupPreviewTitle.textContent = 'Checking backup';
+  elements.backupPreviewCopy.textContent = 'Validating the file and its grow settings.';
+  try {
+    if (file.size > 1024 * 1024) throw new Error('The selected backup is larger than 1 MB');
+    const backup = JSON.parse(await file.text());
+    if (
+      backup?.format !== 'mary-local-control-portable-backup' ||
+      Number(backup?.version) !== 1 ||
+      !backup.contents ||
+      typeof backup.contents !== 'object'
+    ) {
+      throw new Error('This is not a supported Mary portable backup');
+    }
+
+    let growPlan = null;
+    if (backup.contents.growPlan) {
+      const response = await fetch('/api/grow-plan/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Mary-Control': 'local'
+        },
+        body: JSON.stringify(backup.contents.growPlan)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The backed-up grow plan is invalid');
+      growPlan = data.plan;
+    }
+
+    let schedule = null;
+    if (backup.contents.schedule) {
+      const response = await fetch('/api/automation/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Mary-Control': 'local'
+        },
+        body: JSON.stringify(backup.contents.schedule)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The backed-up schedule is invalid');
+      schedule = data.config;
+    }
+
+    const maintenance = validatedPortableMaintenance(backup.contents.maintenance);
+    const diagnostics = validatedPortableDiagnostics(backup.contents.diagnosticHistory);
+    pendingPortableBackup = {
+      cabinetName: String(backup.cabinetName || 'Mary').slice(0, 80),
+      createdAt: validPortableDate(backup.createdAt),
+      growPlan,
+      schedule,
+      maintenance,
+      diagnostics,
+      waterHardwareWasEnabled: Boolean(backup.contents.waterHardwareWasEnabled)
+    };
+    const parts = [
+      growPlan ? `${growPlan.phases.length}-phase grow plan` : 'no grow plan',
+      schedule ? 'factory schedule draft' : 'no factory schedule',
+      `${maintenance.length} reminders`,
+      `${diagnostics.length} test observations`
+    ];
+    elements.backupPreview.dataset.state = 'ready';
+    elements.backupPreviewTitle.textContent = 'Backup is valid';
+    elements.backupPreviewCopy.textContent =
+      `${parts.join(' · ')}. Water hardware will remain unchanged.`;
+    elements.backupImportButton.disabled = false;
+  } catch (error) {
+    elements.backupPreview.dataset.state = 'error';
+    elements.backupPreviewTitle.textContent = 'Backup cannot be imported';
+    elements.backupPreviewCopy.textContent = error.message;
+    showToast(error.message, true);
+  }
+}
+
+function populateScheduleDraft(config) {
+  if (!config) return;
+  elements.schedulePreset.value = config.recipe || 'custom';
+  elements.scheduleStart.value = config.startTime;
+  elements.scheduleEnd.value = config.endTime;
+  elements.scheduleSpectrum.value = config.spectrum;
+  elements.scheduleBrightness.value = config.brightness;
+  elements.scheduleBrightnessValue.textContent = `${config.brightness}%`;
+  elements.scheduleDayTemperature.value = config.dayTemperature;
+  elements.scheduleNightTemperature.value = config.nightTemperature;
+  elements.scheduleAirflow.value = String(config.airflow);
+  elements.schedulePumpRatio.value = String(config.pumpRatio);
+  updateScheduleTemperatureEquivalents();
+  elements.scheduleState.textContent = 'Imported draft';
+  elements.scheduleCopy.textContent = 'Review this imported schedule, then select Save schedule to Mary if you want to use it.';
+}
+
+function importPortableBackup() {
+  if (!pendingPortableBackup) return;
+  const backup = pendingPortableBackup;
+  if (backup.growPlan) {
+    const draft = { ...backup.growPlan, appliedAt: null, importedAt: new Date().toISOString() };
+    localStorage.setItem(growDraftStorageKey(), JSON.stringify(draft));
+    renderGrowPlan(draft);
+  }
+  populateScheduleDraft(backup.schedule);
+  localStorage.setItem(maintenanceStorageKey(), JSON.stringify(backup.maintenance));
+  localStorage.setItem(diagnosticHistoryKey(), JSON.stringify(backup.diagnostics));
+  renderMaintenance();
+  elements.backupPreview.dataset.state = 'imported';
+  elements.backupPreviewTitle.textContent = 'Backup imported as drafts';
+  elements.backupPreviewCopy.textContent =
+    'Review the imported grow plan and schedule on the Dashboard. Nothing was sent to Mary and the water-hardware setting was not changed.';
+  elements.backupImportButton.disabled = true;
+  showToast('Portable settings restored; review and save the desired plan to Mary');
+}
+
+elements.backupExportButton.addEventListener('click', exportPortableBackup);
+elements.backupFileInput.addEventListener('change', () => {
+  validatePortableBackup(elements.backupFileInput.files?.[0]);
+});
+elements.backupImportButton.addEventListener('click', () => {
+  if (!pendingPortableBackup) return;
+  confirmAction(
+    'Import this portable backup?',
+    'This restores editable plan and schedule drafts, reminders, and test observations. It does not send commands to Mary or enable water hardware.',
+    importPortableBackup
+  );
+});
+
+const diagnosticDefinitions = {
+  glass: {
+    label: 'Electrochromic glass',
+    description:
+      'Mary will change the glass state for about 7 seconds, then restore the state reported before the test.'
+  },
+  'grow-light': {
+    label: 'Grow lights',
+    description:
+      'Mary will request all grow-light channels at 10% for about 7 seconds, then turn them off. Keep the cabinet door closed.'
+  },
+  'air-pump': {
+    label: 'Air pump',
+    description:
+      'Mary will run the root-aeration pump at the Quiet factory level for about 8 seconds, then restore its previous level.'
+  },
+  cooling: {
+    label: 'Cooling',
+    description:
+      'Mary will request cooling for about 12 seconds, then restore the previous climate setting. Keep all airflow paths clear.'
+  },
+  heating: {
+    label: 'Heating',
+    description:
+      'Mary will request heating for about 12 seconds, then restore the previous climate setting. Keep all airflow paths clear.'
+  },
+  'water-pump': {
+    label: 'Water-transfer pump',
+    description:
+      'Mary will enter Watering mode, run the transfer pump for 3 seconds, explicitly stop it, and return to StandBy. This is available only when water hardware is enabled for the selected cabinet.'
+  }
+};
+
+function updateDiagnosticForm() {
+  const diagnostic = elements.diagnosticSelect.value;
+  const definition = diagnosticDefinitions[diagnostic];
+  const needsDoor = diagnostic === 'grow-light';
+  const needsWater = diagnostic === 'water-pump';
+  elements.diagnosticDescription.textContent = definition?.description || '';
+  elements.diagnosticDoorField.hidden = !needsDoor;
+  elements.diagnosticWaterField.hidden = !needsWater;
+  if (!needsDoor) elements.diagnosticDoorClosed.checked = false;
+  if (!needsWater) elements.diagnosticWaterPath.checked = false;
+
+  const confirmationsReady =
+    elements.diagnosticSupervision.checked &&
+    (!needsDoor || elements.diagnosticDoorClosed.checked) &&
+    (!needsWater || elements.diagnosticWaterPath.checked);
+  const waterAvailable = !needsWater || activeWaterHardware;
+  elements.diagnosticStartButton.disabled =
+    !confirmationsReady ||
+    !waterAvailable ||
+    elements.connection.dataset.state !== 'online';
+  elements.diagnosticStartButton.title = !waterAvailable
+    ? 'Enable verified water hardware for this cabinet before testing the transfer pump'
+    : '';
+}
+
+function setDiagnosticResult(state, title, message, showObservation = false) {
+  elements.diagnosticResult.dataset.state = state;
+  elements.diagnosticResultTitle.textContent = title;
+  elements.diagnosticResultCopy.textContent = message;
+  elements.diagnosticObservation.hidden = !showObservation;
+}
+
+function diagnosticHistoryKey() {
+  return `maryDiagnosticHistory:${activeDeviceId || 'default'}`;
+}
+
+function saveDiagnosticObservation(observed) {
+  if (!lastDiagnostic) return;
+  let history = [];
+  try {
+    const stored = JSON.parse(localStorage.getItem(diagnosticHistoryKey()) || '[]');
+    if (Array.isArray(stored)) history = stored;
+  } catch {
+    history = [];
+  }
+  history.unshift({
+    time: new Date().toISOString(),
+    diagnostic: lastDiagnostic.diagnostic,
+    label: diagnosticDefinitions[lastDiagnostic.diagnostic]?.label || lastDiagnostic.diagnostic,
+    observed,
+    telemetryObserved: Boolean(lastDiagnostic.observedByTelemetry),
+    restored: Boolean(lastDiagnostic.restored)
+  });
+  localStorage.setItem(diagnosticHistoryKey(), JSON.stringify(history.slice(0, 20)));
+  elements.diagnosticObservation.hidden = true;
+  setDiagnosticResult(
+    observed ? 'success' : 'warning',
+    observed ? 'Physical result recorded' : 'No physical change recorded',
+    observed
+      ? 'The component responded and the local app recorded your observation.'
+      : 'The test was restored to its safe state. Inspect this component or its wiring before relying on it.'
+  );
+  showToast(observed ? 'Hardware test recorded as working' : 'Hardware test recorded as no visible change', !observed);
+}
+
+async function runSelectedDiagnostic() {
+  const diagnostic = elements.diagnosticSelect.value;
+  const definition = diagnosticDefinitions[diagnostic];
+  elements.diagnosticStartButton.disabled = true;
+  elements.diagnosticSelect.disabled = true;
+  elements.diagnosticObservation.hidden = true;
+  setDiagnosticResult(
+    'running',
+    `${definition?.label || 'Hardware'} test running`,
+    'Stay at Mary. The local controller will automatically stop or restore the component before this test finishes.'
+  );
+  try {
+    const response = await fetch('/api/command', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Mary-Control': 'local'
+      },
+      body: JSON.stringify({
+        deviceId: activeDeviceId,
+        command: 'hardwareDiagnostic',
+        diagnostic,
+        safetyConfirmed: true,
+        supervisionConfirmed: elements.diagnosticSupervision.checked,
+        doorClosedConfirmed: elements.diagnosticDoorClosed.checked,
+        waterPathConfirmed: elements.diagnosticWaterPath.checked
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The supervised hardware test failed');
+    lastDiagnostic = data;
+    setDiagnosticResult(
+      data.ok ? 'success' : 'warning',
+      data.restored ? 'Test completed and safe state restored' : 'Test completed',
+      `${data.message}. Please record what you physically observed.`,
+      true
+    );
+    await refreshStatus();
+  } catch (error) {
+    lastDiagnostic = null;
+    setDiagnosticResult('error', 'Test stopped', error.message);
+    showToast(error.message, true);
+    await refreshStatus();
+  } finally {
+    elements.diagnosticSelect.disabled = false;
+    updateDiagnosticForm();
+  }
+}
+
+elements.diagnosticSelect.addEventListener('change', updateDiagnosticForm);
+[
+  elements.diagnosticSupervision,
+  elements.diagnosticDoorClosed,
+  elements.diagnosticWaterPath
+].forEach((input) => input.addEventListener('change', updateDiagnosticForm));
+elements.diagnosticStartButton.addEventListener('click', () => {
+  const definition = diagnosticDefinitions[elements.diagnosticSelect.value];
+  confirmAction(
+    `Run the ${definition?.label || 'hardware'} test?`,
+    'Only the selected component will run. Stay at the cabinet until the app confirms that the automatic stop or restoration command completed.',
+    runSelectedDiagnostic
+  );
+});
+elements.diagnosticObservedButton.addEventListener('click', () => saveDiagnosticObservation(true));
+elements.diagnosticNotObservedButton.addEventListener('click', () => saveDiagnosticObservation(false));
+updateDiagnosticForm();
 
 const onboardingSteps = [
   document.querySelector('#setupCabinetStep'),
@@ -216,13 +1052,13 @@ function updateLayoutInstruction() {
   const layout = selectedMaryLayout();
   if (layout === 'early-hidden-usb') {
     elements.setupLayoutInstruction.textContent =
-      'Unplug cabinet power. Remove the four Phillips screws along the upper rear edge, lift off the top cover, and find the upward-facing Micro-USB port beneath the wire bundle. Keep the cable clear of all fan blades.';
+      'Unplug cabinet power. Remove the four Phillips screws along the upper rear edge, lift off the top cover, and find the upward-facing Micro-USB port beneath the wire bundle. The top-cover LED wires can stay connected; support the cover so no wires are pulled. Keep the cable clear of all fan blades.';
   } else if (layout === 'two-button') {
     elements.setupLayoutInstruction.textContent =
       'Unplug cabinet power and inspect the outside edge near the Reset and Setup buttons for the board’s edge-mounted Micro-USB port. Use the outside opening if it is accessible; do not remove a panel unless the enclosure blocks the port.';
   } else {
     elements.setupLayoutInstruction.textContent =
-      'Unplug cabinet power before opening anything. First inspect for an exterior Micro-USB opening. If none exists and the cabinet has one outside button, the port is likely under the four-screw top cover, facing upward beneath the wire bundle.';
+      'Unplug cabinet power before opening anything. First inspect for an exterior Micro-USB opening. If none exists and the cabinet has one outside button, the port is likely under the four-screw top cover, facing upward beneath the wire bundle. The top-cover LED wires can stay connected if the cover is supported.';
   }
 }
 
@@ -769,6 +1605,330 @@ const growPhaseTemplates = [
   }
 ];
 
+const plantProfiles = {
+  'cannabis-photoperiod': {
+    label: 'Cannabis - photoperiod',
+    category: 'cannabis',
+    floweringType: 'photoperiod',
+    cultivarType: 'hybrid',
+    phaseIds: growPhaseTemplates.map((phase) => phase.id),
+    summary:
+      'Reconstructed Mary lifecycle with long vegetative days, a 12-hour flowering schedule, an optional height trigger, and high late-phase airflow.'
+  },
+  'cannabis-autoflower': {
+    label: 'Cannabis - autoflower',
+    category: 'cannabis',
+    floweringType: 'autoflower',
+    cultivarType: 'hybrid',
+    phaseIds: growPhaseTemplates
+      .filter((phase) => phase.id !== 'transition')
+      .map((phase) => phase.id),
+    summary:
+      'Age-based cannabis lifecycle that keeps an 18-hour day through flowering and does not use a height or short-day flowering trigger.'
+  },
+  'leafy-greens': {
+    label: 'Leafy greens',
+    category: 'leafy-greens',
+    floweringType: 'photoperiod',
+    cultivarType: 'other',
+    phaseIds: ['germination', 'seedling', 'early-vegetative', 'vegetative'],
+    summary:
+      'Conservative lettuce, kale, chard, and similar greens profile with a 12-hour mature light period, cool temperatures, and moderate airflow.',
+    overrides: {
+      germination: { dayTemperature: 22, nightTemperature: 18 },
+      seedling: {
+        name: 'Seedling',
+        minimumDays: 7,
+        maximumDays: 14,
+        lightHours: 18,
+        brightness: 25,
+        spectrum: 'vegetative',
+        dayTemperature: 22,
+        nightTemperature: 18,
+        airflow: 200,
+        pumpRatio: 50,
+        note: 'Begin gentle light after emergence and watch for stretching or leaf bleaching.'
+      },
+      'early-vegetative': {
+        name: 'Early leaf growth',
+        minimumDays: 10,
+        maximumDays: 21,
+        lightHours: 12,
+        brightness: 35,
+        spectrum: 'balanced',
+        dayTemperature: 22,
+        nightTemperature: 18,
+        airflow: 200,
+        pumpRatio: 100,
+        note: 'Inspect leaf color, roots, and nutrient solution before increasing intensity.'
+      },
+      vegetative: {
+        name: 'Harvest growth',
+        minimumDays: 14,
+        maximumDays: 42,
+        lightHours: 12,
+        brightness: 45,
+        spectrum: 'balanced',
+        dayTemperature: 22,
+        nightTemperature: 18,
+        airflow: 500,
+        pumpRatio: 100,
+        note: 'Harvest outer leaves as appropriate and extend this phase while the crop remains productive.'
+      }
+    }
+  },
+  'culinary-herbs': {
+    label: 'Culinary herbs',
+    category: 'herbs',
+    floweringType: 'photoperiod',
+    cultivarType: 'other',
+    phaseIds: ['germination', 'seedling', 'early-vegetative', 'vegetative'],
+    summary:
+      'General basil, parsley, cilantro, mint, and similar herb profile with 12-hour mature days and repeated-harvest growth.',
+    overrides: {
+      germination: { dayTemperature: 23, nightTemperature: 18 },
+      seedling: {
+        name: 'Seedling',
+        minimumDays: 7,
+        maximumDays: 14,
+        lightHours: 18,
+        brightness: 25,
+        spectrum: 'vegetative',
+        dayTemperature: 23,
+        nightTemperature: 18,
+        airflow: 200,
+        pumpRatio: 50,
+        note: 'Begin light after emergence and keep young foliage away from intense light.'
+      },
+      'early-vegetative': {
+        name: 'Early herb growth',
+        minimumDays: 14,
+        maximumDays: 28,
+        lightHours: 12,
+        brightness: 40,
+        spectrum: 'balanced',
+        dayTemperature: 23,
+        nightTemperature: 18,
+        airflow: 200,
+        pumpRatio: 100,
+        note: 'Begin light pruning only after the plant has established healthy roots and several leaf sets.'
+      },
+      vegetative: {
+        name: 'Repeated harvest',
+        minimumDays: 21,
+        maximumDays: 90,
+        lightHours: 12,
+        brightness: 50,
+        spectrum: 'balanced',
+        dayTemperature: 23,
+        nightTemperature: 18,
+        airflow: 500,
+        pumpRatio: 100,
+        note: 'Extend this phase for repeated harvests while monitoring root health and plant vigor.'
+      }
+    }
+  },
+  'fruiting-vegetables': {
+    label: 'Fruiting vegetables',
+    category: 'fruiting-crops',
+    floweringType: 'photoperiod',
+    cultivarType: 'other',
+    phaseIds: [
+      'germination',
+      'seedling',
+      'early-vegetative',
+      'vegetative',
+      'transition',
+      'early-flower',
+      'flower',
+      'hardening'
+    ],
+    summary:
+      'General compact tomato, pepper, eggplant, and similar fruiting-crop profile. Hand pollination, pruning, and cultivar size still require direct attention.',
+    overrides: {
+      germination: { dayTemperature: 25, nightTemperature: 20 },
+      seedling: {
+        minimumDays: 10,
+        maximumDays: 21,
+        lightHours: 18,
+        brightness: 30,
+        dayTemperature: 24,
+        nightTemperature: 18
+      },
+      'early-vegetative': {
+        name: 'Early vegetative',
+        minimumDays: 14,
+        maximumDays: 28,
+        lightHours: 18,
+        brightness: 45,
+        dayTemperature: 25,
+        nightTemperature: 18,
+        airflow: 500,
+        pumpRatio: 100
+      },
+      vegetative: {
+        minimumDays: 21,
+        maximumDays: 42,
+        lightHours: 18,
+        brightness: 60,
+        spectrum: 'balanced',
+        dayTemperature: 25,
+        nightTemperature: 18,
+        airflow: 500,
+        pumpRatio: 100,
+        note: 'Use a compact/container cultivar and train growth to stay clear of lights and airflow paths.'
+      },
+      transition: {
+        name: 'Bud and flower set',
+        minimumDays: 14,
+        maximumDays: 28,
+        lightHours: 18,
+        brightness: 65,
+        spectrum: 'balanced',
+        dayTemperature: 25,
+        nightTemperature: 18,
+        airflow: 850,
+        pumpRatio: 100,
+        note: 'Inspect flowers and provide pollination assistance when the crop requires it.'
+      },
+      'early-flower': {
+        name: 'Early fruit set',
+        minimumDays: 14,
+        maximumDays: 28,
+        lightHours: 18,
+        brightness: 70,
+        spectrum: 'flowering',
+        dayTemperature: 25,
+        nightTemperature: 18,
+        airflow: 850,
+        pumpRatio: 100
+      },
+      flower: {
+        name: 'Fruit development',
+        minimumDays: 28,
+        maximumDays: 70,
+        lightHours: 18,
+        brightness: 75,
+        spectrum: 'flowering',
+        dayTemperature: 25,
+        nightTemperature: 18,
+        airflow: 1200,
+        pumpRatio: 100,
+        note: 'Support fruit weight, maintain airflow, and inspect daily for crowding, pests, and heat stress.'
+      },
+      hardening: {
+        name: 'Ripening and harvest',
+        minimumDays: 14,
+        maximumDays: 56,
+        lightHours: 18,
+        brightness: 70,
+        spectrum: 'flowering',
+        dayTemperature: 24,
+        nightTemperature: 18,
+        airflow: 1200,
+        pumpRatio: 100,
+        note: 'Extend while fruit continues to ripen and the plant remains healthy.'
+      }
+    }
+  },
+  strawberries: {
+    label: 'Strawberries',
+    category: 'strawberries',
+    floweringType: 'photoperiod',
+    cultivarType: 'other',
+    phaseIds: ['seedling', 'early-vegetative', 'vegetative', 'transition', 'flower', 'hardening'],
+    summary:
+      'General day-neutral strawberry starting profile using an 18-hour day, cooler nights, airflow during flowering, and a long harvest phase.',
+    overrides: {
+      seedling: {
+        name: 'Establishment',
+        minimumDays: 10,
+        maximumDays: 21,
+        lightHours: 18,
+        brightness: 30,
+        spectrum: 'vegetative',
+        dayTemperature: 22,
+        nightTemperature: 15,
+        airflow: 200,
+        pumpRatio: 50,
+        note: 'Use a healthy plug or runner plant and confirm new root and leaf growth before advancing.'
+      },
+      'early-vegetative': {
+        name: 'Vegetative growth',
+        minimumDays: 14,
+        maximumDays: 28,
+        lightHours: 18,
+        brightness: 45,
+        spectrum: 'balanced',
+        dayTemperature: 22,
+        nightTemperature: 15,
+        airflow: 500,
+        pumpRatio: 100
+      },
+      vegetative: {
+        name: 'Crown development',
+        minimumDays: 14,
+        maximumDays: 35,
+        lightHours: 18,
+        brightness: 55,
+        spectrum: 'balanced',
+        dayTemperature: 22,
+        nightTemperature: 15,
+        airflow: 500,
+        pumpRatio: 100,
+        note: 'Remove dead leaves and keep the crown dry and clear of debris.'
+      },
+      transition: {
+        name: 'Flowering',
+        minimumDays: 14,
+        maximumDays: 28,
+        lightHours: 18,
+        brightness: 60,
+        spectrum: 'flowering',
+        dayTemperature: 22,
+        nightTemperature: 15,
+        airflow: 850,
+        pumpRatio: 100,
+        note: 'Provide pollination assistance and maintain airflow around flowers.'
+      },
+      flower: {
+        name: 'Fruit development',
+        minimumDays: 21,
+        maximumDays: 49,
+        lightHours: 18,
+        brightness: 65,
+        spectrum: 'flowering',
+        dayTemperature: 22,
+        nightTemperature: 15,
+        airflow: 850,
+        pumpRatio: 100
+      },
+      hardening: {
+        name: 'Harvest',
+        minimumDays: 21,
+        maximumDays: 84,
+        lightHours: 18,
+        brightness: 65,
+        spectrum: 'flowering',
+        dayTemperature: 22,
+        nightTemperature: 15,
+        airflow: 850,
+        pumpRatio: 100,
+        note: 'Extend while flowering and harvest continue; remove overripe fruit and dead foliage promptly.'
+      }
+    }
+  },
+  custom: {
+    label: 'Custom phased plan',
+    category: 'custom',
+    floweringType: 'photoperiod',
+    cultivarType: 'other',
+    phaseIds: growPhaseTemplates.map((phase) => phase.id),
+    summary:
+      'All reconstructed Mary phases are included as editable starting points. Review every phase before saving.'
+  }
+};
+
 function deviceUrl(path) {
   if (!activeDeviceId) return path;
   const separator = path.includes('?') ? '&' : '?';
@@ -968,19 +2128,30 @@ function renderFanStatus(sensor) {
   elements.exhaustFanTach.textContent = fanTachText([sensor.outFan1, sensor.outFan2]);
 
   if (hasTach) {
+    fanNoFeedbackSince = 0;
     elements.fanSystemState.textContent = 'Running';
     elements.fanSystemCopy.textContent =
       'The lower fan tachometers report movement through the carbon-filter airflow path.';
   } else if (mode === 'StandBy') {
+    fanNoFeedbackSince = 0;
     elements.fanSystemState.textContent = 'Idle in StandBy';
     elements.fanSystemCopy.textContent = hasTarget
       ? 'A low airflow target is stored, but no fan rotation is reported while Mary is in StandBy.'
       : 'No lower-fan target or rotation is reported while Mary is in StandBy.';
   } else if (hasTarget) {
-    elements.fanSystemState.textContent = 'No RPM detected';
-    elements.fanSystemCopy.textContent =
-      'Mary requests airflow but reports no lower-fan rotation. Inspect the filter and fan connections before continuing.';
+    if (!fanNoFeedbackSince) fanNoFeedbackSince = Date.now();
+    const elapsedSeconds = Math.floor((Date.now() - fanNoFeedbackSince) / 1000);
+    if (elapsedSeconds < 30) {
+      elements.fanSystemState.textContent = 'Confirming';
+      elements.fanSystemCopy.textContent =
+        `Airflow is requested. Mary Local Control will wait ${30 - elapsedSeconds} more seconds before treating a zero tachometer reading as a warning.`;
+    } else {
+      elements.fanSystemState.textContent = 'No RPM detected';
+      elements.fanSystemCopy.textContent =
+        'Mary has requested airflow for at least 30 seconds but reports no lower-fan rotation. Inspect the filter and fan connections before continuing.';
+    }
   } else {
+    fanNoFeedbackSince = 0;
     elements.fanSystemState.textContent = 'Stopped';
     elements.fanSystemCopy.textContent = 'No lower-fan target or rotation is currently reported.';
   }
@@ -993,20 +2164,33 @@ function timeAfter(startTime, hours) {
 }
 
 function buildGrowPlan(profile) {
+  const plantProfile = plantProfiles[profile.plantProfile]
+    ? profile.plantProfile
+    : 'cannabis-photoperiod';
+  const profileDefinition = plantProfiles[plantProfile];
+  const floweringType = profile.floweringType || profileDefinition.floweringType;
   const startIndex = growPhaseTemplates.findIndex((phase) => phase.id === profile.startingPhase);
-  const source = growPhaseTemplates.slice(Math.max(0, startIndex));
+  const source = growPhaseTemplates
+    .slice(Math.max(0, startIndex))
+    .filter((phase) => profileDefinition.phaseIds.includes(phase.id));
   const triggerHeightCm =
-    profile.floweringType === 'photoperiod' ? Number(profile.triggerHeightCm) || 0 : 0;
+    profileDefinition.category === 'cannabis' && floweringType === 'photoperiod'
+      ? Number(profile.triggerHeightCm) || 0
+      : 0;
   const phases = source
-    .filter((phase) => profile.floweringType === 'photoperiod' || phase.id !== 'transition')
+    .filter((phase) => floweringType === 'photoperiod' || phase.id !== 'transition')
     .map((phase) => {
+      const configured = {
+        ...phase,
+        ...(profileDefinition.overrides?.[phase.id] || {})
+      };
       const lightHours =
-        profile.floweringType === 'autoflower' &&
+        floweringType === 'autoflower' &&
         ['early-flower', 'flower', 'hardening', 'flush'].includes(phase.id)
           ? 18
-          : phase.lightHours;
+          : configured.lightHours;
       return {
-        ...phase,
+        ...configured,
         triggerHeightCm: phase.id === 'vegetative' ? triggerHeightCm : 0,
         lightHours,
         lightsOn: lightHours ? profile.lightsOn : null,
@@ -1015,6 +2199,9 @@ function buildGrowPlan(profile) {
     });
   return {
     ...profile,
+    plantProfile,
+    plantCategory: profileDefinition.category,
+    floweringType,
     triggerHeightCm,
     phases,
     createdAt: new Date().toISOString()
@@ -1036,13 +2223,16 @@ function renderGrowPlan(plan) {
       : plan.origin === 'pre-germinated-seed'
         ? `Pre-germinated seed (${plan.seedState === 'emerged' ? 'emerged' : 'taproot'})`
         : 'Seed';
+  const profileDefinition =
+    plantProfiles[plan.plantProfile] || plantProfiles['cannabis-photoperiod'];
   elements.growPlanList.replaceChildren();
-  elements.growPlanSummary.textContent =
-    `${plan.cultivar || 'Custom cultivar'} · ` +
-    `${plan.cultivarType ? plan.cultivarType[0].toUpperCase() + plan.cultivarType.slice(1) : 'Other'} · ` +
-    `${plan.floweringType === 'autoflower' ? 'Autoflower' : 'Photoperiod'} · ` +
-    originLabel +
-    (plan.triggerHeightCm ? ` · flower at ${plan.triggerHeightCm} cm` : '');
+  elements.growPlanSummary.textContent = profileDefinition.category === 'cannabis'
+    ? `${plan.cultivar || 'Custom cultivar'} · ` +
+      `${plan.cultivarType ? plan.cultivarType[0].toUpperCase() + plan.cultivarType.slice(1) : 'Other'} · ` +
+      `${plan.floweringType === 'autoflower' ? 'Autoflower' : 'Photoperiod'} · ` +
+      originLabel +
+      (plan.triggerHeightCm ? ` · flower at ${plan.triggerHeightCm} cm` : '')
+    : `${plan.cultivar || profileDefinition.label} · ${profileDefinition.label} · ${originLabel}`;
 
   for (const phase of plan.phases) {
     const item = document.createElement('li');
@@ -1169,6 +2359,9 @@ function loadGrowDraft() {
   try {
     const plan = JSON.parse(localStorage.getItem(growDraftStorageKey()) || 'null');
     if (!plan || !Array.isArray(plan.phases)) return false;
+    elements.growPlantProfile.value = plantProfiles[plan.plantProfile]
+      ? plan.plantProfile
+      : 'cannabis-photoperiod';
     elements.growCultivar.value = plan.cultivar || '';
     elements.growCultivarType.value = plan.cultivarType || 'other';
     elements.growFloweringType.value = plan.floweringType || 'photoperiod';
@@ -1182,6 +2375,7 @@ function loadGrowDraft() {
         plan.phases.find((phase) => phase.id === 'vegetative')?.triggerHeightCm ??
         0
     );
+    updatePlantProfilePresentation();
     updateHeightTriggerAvailability();
     renderGrowPlan(plan);
     return true;
@@ -1215,6 +2409,7 @@ function setConnection(state, text) {
   });
   elements.scheduleApplyButton.disabled = disabled;
   elements.growPlanApplyButton.disabled = disabled || !currentGrowPlan;
+  updateDiagnosticForm();
 }
 
 function renderActivity(items = []) {
@@ -1244,6 +2439,7 @@ function renderActivity(items = []) {
 function renderStateButton(button, active, idleLabel, activeLabel = idleLabel) {
   button.classList.toggle('mode-active', active);
   button.classList.remove('mode-pending');
+  button.removeAttribute('aria-busy');
   button.setAttribute('aria-pressed', String(active));
   button.textContent = active ? `${activeLabel} — Active` : idleLabel;
 }
@@ -1331,7 +2527,119 @@ function pendingControl(body) {
   return null;
 }
 
+function commandConfirmation(body) {
+  if (body.command === 'systemMode') {
+    return {
+      label: `${body.mode} mode`,
+      matches: (sensor) => String(sensor.mode || '') === String(body.mode)
+    };
+  }
+  if (body.command === 'climate') {
+    const expected = { off: 0, cool: 1, heat: 2 }[body.mode];
+    return {
+      label: `Climate ${body.mode}`,
+      matches: (sensor) => Number(sensor.ActAcStat ?? sensor.AcStat) === expected
+    };
+  }
+  if (body.command === 'glass') {
+    const expected = body.state === 'clear' ? 1 : 0;
+    return {
+      label: `Glass ${body.state}`,
+      matches: (sensor) => Number(sensor.GlsClr) === expected
+    };
+  }
+  if (body.command === 'growLight') {
+    const expectedOn = Number(body.level) > 0;
+    const lightFields = ['fBTw', 'mBTw', 'rBTw', 'fBTc', 'mBTc', 'rBTc'];
+    return {
+      label: expectedOn ? `Grow lights ${body.level}%` : 'Grow lights off',
+      matches: (sensor) => {
+        const reportedOn = lightFields.some((field) => Number(sensor[field]) > 0);
+        return reportedOn === expectedOn;
+      }
+    };
+  }
+  if (body.command === 'airPump') {
+    const expected = Number(body.level);
+    return {
+      label: expected ? `Air pump ${airPumpFactoryLabel(expected)} (${expected})` : 'Air pump off',
+      matches: (sensor) => airPumpFactoryLevel(sensor.AirPumpSpd) === expected
+    };
+  }
+  if (body.command === 'waterPumpOff') {
+    return {
+      label: 'Water pump off',
+      matches: (sensor) => Number(sensor.WaterPumpON) === 0
+    };
+  }
+  return null;
+}
+
+async function fetchStatusData() {
+  const response = await fetch(deviceUrl('/api/status'), { cache: 'no-store' });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Unable to read Mary');
+  return data;
+}
+
+async function fetchCommandTelemetry() {
+  const response = await fetch(deviceUrl('/api/telemetry'), { cache: 'no-store' });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Unable to read Mary telemetry');
+  return data;
+}
+
+async function waitForCommandConfirmation(body, pending) {
+  const confirmation = commandConfirmation(body);
+  if (!confirmation) return { confirmed: null, data: null };
+
+  const startedAt = Date.now();
+  const deadline = startedAt + 45_000;
+  let latestData = null;
+  while (Date.now() < deadline) {
+    try {
+      latestData = await fetchCommandTelemetry();
+      if (latestData.connected && confirmation.matches(latestData.sensor || {})) {
+        return { confirmed: true, data: latestData, label: confirmation.label };
+      }
+    } catch {
+      // A later attempt can still confirm the command while Mary reconnects.
+    }
+
+    const elapsedSeconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    if (pending) {
+      pending.button.classList.add('mode-pending');
+      pending.button.setAttribute('aria-busy', 'true');
+      pending.button.textContent = `${pending.label} — Confirming ${elapsedSeconds}s`;
+    }
+    elements.statusCopy.textContent =
+      `${confirmation.label} was accepted. Waiting for Mary's next telemetry report; the hardware may respond first.`;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  return {
+    confirmed: false,
+    data: latestData,
+    label: confirmation.label
+  };
+}
+
+function mergeConfirmedTelemetry(telemetry) {
+  if (
+    !latestStatusData ||
+    !telemetry ||
+    latestStatusData.deviceId !== telemetry.deviceId
+  ) {
+    return null;
+  }
+  return {
+    ...latestStatusData,
+    ...telemetry,
+    sensor: telemetry.sensor
+  };
+}
+
 function renderStatus(data) {
+  latestStatusData = data;
   activeDeviceId = data.deviceId || activeDeviceId;
   if (activeDeviceId) {
     localStorage.setItem('maryActiveDeviceId', activeDeviceId);
@@ -1487,13 +2795,13 @@ function maybeNotifyWater(water) {
 
 async function refreshStatus() {
   try {
-    const response = await fetch(deviceUrl('/api/status'), { cache: 'no-store' });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Unable to read Mary');
+    const data = await fetchStatusData();
     renderStatus(data);
+    return data;
   } catch (error) {
     setConnection('offline', 'Controller error');
     showToast(error.message, true);
+    return null;
   }
 }
 
@@ -1634,9 +2942,12 @@ async function sendCommand(body) {
   if (pending) {
     pending.button.classList.remove('mode-active');
     pending.button.classList.add('mode-pending');
+    pending.button.setAttribute('aria-busy', 'true');
     pending.button.setAttribute('aria-pressed', 'false');
     pending.button.textContent = `${pending.label} — Requesting…`;
   }
+  commandConfirmationInProgress = true;
+  elements.deviceSelect.disabled = true;
   document.querySelectorAll('[data-command]').forEach((button) => {
     button.disabled = true;
   });
@@ -1654,16 +2965,43 @@ async function sendCommand(body) {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Control command failed');
-    const returnValue =
-      data.returnValue === null || data.returnValue === undefined
-        ? ''
-        : ` Return value: ${data.returnValue}`;
-    showToast(`${data.message}.${returnValue}`, !data.ok);
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    await refreshStatus();
+    if (!data.ok) {
+      showToast(data.message, true);
+      await refreshStatus();
+      return;
+    }
+
+    const confirmation = await waitForCommandConfirmation(body, pending);
+    if (confirmation.confirmed === true) {
+      const confirmedStatus = mergeConfirmedTelemetry(confirmation.data);
+      if (confirmedStatus) renderStatus(confirmedStatus);
+      else await refreshStatus();
+      if (body.command === 'growLight') {
+        elements.growLightValue.textContent = `${Number(body.level)}% confirmed`;
+      }
+      elements.statusCopy.textContent = `Mary confirmed: ${confirmation.label}.`;
+      showToast(`Mary confirmed ${confirmation.label}`);
+    } else if (confirmation.confirmed === false) {
+      const latestStatus = mergeConfirmedTelemetry(confirmation.data);
+      if (latestStatus) renderStatus(latestStatus);
+      else await refreshStatus();
+      elements.statusCopy.textContent =
+        `${confirmation.label} was accepted, but Mary's telemetry did not confirm it within 45 seconds. Check the physical cabinet and try Refresh now.`;
+      showToast(
+        `${confirmation.label} was accepted, but Mary has not yet reported the updated setting`,
+        true
+      );
+    } else {
+      showToast(data.message);
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await refreshStatus();
+    }
   } catch (error) {
     showToast(error.message, true);
     await refreshStatus();
+  } finally {
+    commandConfirmationInProgress = false;
+    elements.deviceSelect.disabled = false;
   }
 }
 
@@ -1715,6 +3053,62 @@ elements.schedulePreset.addEventListener('change', () => {
   elements.schedulePumpRatio.value = String(preset.pumpRatio);
 });
 
+function updatePlantProfilePresentation() {
+  const definition =
+    plantProfiles[elements.growPlantProfile.value] || plantProfiles['cannabis-photoperiod'];
+  const isCannabis = definition.category === 'cannabis';
+  const supportsFloweringControls = isCannabis || definition.category === 'custom';
+  elements.growCultivarTypeField.hidden = !isCannabis;
+  elements.growFloweringTypeField.hidden = !supportsFloweringControls;
+  elements.growFloweringType.disabled = !supportsFloweringControls;
+  for (const option of elements.growStartingPhase.options) {
+    option.disabled = !definition.phaseIds.includes(option.value);
+  }
+  if (!definition.phaseIds.includes(elements.growStartingPhase.value)) {
+    elements.growStartingPhase.value = definition.phaseIds[0];
+  }
+  const summary = elements.growPlantProfileSummary.querySelector('span');
+  if (summary) summary.textContent = definition.summary;
+  updateHeightTriggerAvailability();
+}
+
+function invalidateGrowPlanPreview() {
+  if (!currentGrowPlan) return;
+  currentGrowPlan = null;
+  elements.growPlanOutput.hidden = true;
+  elements.growPlanState.textContent = 'Create preview';
+  elements.growPlanApplyButton.disabled = true;
+}
+
+function applyPlantProfileDefaults() {
+  const profileId = elements.growPlantProfile.value;
+  const definition = plantProfiles[profileId] || plantProfiles['cannabis-photoperiod'];
+  elements.growCultivarType.value = definition.cultivarType;
+  elements.growFloweringType.value = definition.floweringType;
+  elements.growOrigin.value = profileId === 'strawberries' ? 'clone' : 'seed';
+  elements.growSeedState.value = 'taproot';
+  elements.growSeedStateField.hidden = true;
+  elements.growStartingPhase.value = profileId === 'strawberries' ? 'seedling' : 'germination';
+  elements.growHeightTrigger.value =
+    profileId === 'cannabis-photoperiod' ? '35' : '0';
+  invalidateGrowPlanPreview();
+  updatePlantProfilePresentation();
+  showToast(`${definition.label} defaults loaded into the builder; create a preview to review them`);
+}
+
+elements.growPlantProfile.addEventListener('change', applyPlantProfileDefaults);
+
+[
+  elements.growCultivar,
+  elements.growCultivarType,
+  elements.growFloweringType,
+  elements.growOrigin,
+  elements.growSeedState,
+  elements.growStartingPhase,
+  elements.growLightsOn,
+  elements.growHeightTrigger
+].forEach((input) => input.addEventListener('change', invalidateGrowPlanPreview));
+
 elements.growOrigin.addEventListener('change', () => {
   const preGerminated = elements.growOrigin.value === 'pre-germinated-seed';
   elements.growSeedStateField.hidden = !preGerminated;
@@ -1733,7 +3127,13 @@ elements.growSeedState.addEventListener('change', () => {
 });
 
 function updateHeightTriggerAvailability() {
-  const enabled = elements.growFloweringType.value === 'photoperiod';
+  const definition =
+    plantProfiles[elements.growPlantProfile.value] || plantProfiles['cannabis-photoperiod'];
+  const supportsHeightTrigger =
+    definition.category === 'cannabis' || definition.category === 'custom';
+  const enabled =
+    supportsHeightTrigger && elements.growFloweringType.value === 'photoperiod';
+  elements.growHeightTriggerField.hidden = !enabled;
   elements.growHeightTrigger.disabled = !enabled;
   elements.growHeightTriggerField.title = enabled
     ? 'Mary can enter flowering automatically after the vegetative minimum duration when this height is reached'
@@ -1741,9 +3141,11 @@ function updateHeightTriggerAvailability() {
 }
 
 elements.growFloweringType.addEventListener('change', updateHeightTriggerAvailability);
+updatePlantProfilePresentation();
 updateHeightTriggerAvailability();
 
 function resetGrowPlanBuilder() {
+  elements.growPlantProfile.value = 'cannabis-photoperiod';
   elements.growCultivar.value = '';
   elements.growCultivarType.value = 'hybrid';
   elements.growFloweringType.value = 'photoperiod';
@@ -1753,9 +3155,12 @@ function resetGrowPlanBuilder() {
   elements.growStartingPhase.value = 'germination';
   elements.growLightsOn.value = '06:00';
   elements.growHeightTrigger.value = '35';
+  updatePlantProfilePresentation();
   updateHeightTriggerAvailability();
 
   const resetPlan = buildGrowPlan({
+    plantProfile: 'cannabis-photoperiod',
+    plantCategory: 'cannabis',
     cultivar: '',
     cultivarType: 'hybrid',
     floweringType: 'photoperiod',
@@ -1779,7 +3184,11 @@ elements.growPlanResetButton.addEventListener('click', () => {
 });
 
 elements.growPlanPreviewButton.addEventListener('click', async () => {
+  const selectedPlantProfile =
+    plantProfiles[elements.growPlantProfile.value] || plantProfiles['cannabis-photoperiod'];
   const profile = {
+    plantProfile: elements.growPlantProfile.value,
+    plantCategory: selectedPlantProfile.category,
     cultivar: elements.growCultivar.value.trim(),
     cultivarType: elements.growCultivarType.value,
     floweringType: elements.growFloweringType.value,
@@ -1791,6 +3200,7 @@ elements.growPlanPreviewButton.addEventListener('click', async () => {
     startingPhase: elements.growStartingPhase.value,
     lightsOn: elements.growLightsOn.value,
     triggerHeightCm:
+      !elements.growHeightTrigger.disabled &&
       elements.growFloweringType.value === 'photoperiod'
         ? Number(elements.growHeightTrigger.value)
         : 0
@@ -1980,6 +3390,7 @@ elements.deviceSelect.addEventListener('change', async () => {
   await loadGrowPlan();
   await loadAutomation();
   await refreshStatus();
+  if (!elements.healthView.hidden) await refreshHealth();
 });
 
 elements.profileSaveButton.addEventListener('click', async () => {
@@ -2012,9 +3423,11 @@ updateNotificationButton();
 updateScheduleTemperatureEquivalents();
 loadDevices();
 refreshTimer = setInterval(() => {
-  if (document.visibilityState === 'visible') refreshStatus();
+  if (document.visibilityState !== 'visible' || commandConfirmationInProgress) return;
+  if (elements.healthView.hidden) refreshStatus();
 }, 15000);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') refreshStatus();
+  if (document.visibilityState !== 'visible' || commandConfirmationInProgress) return;
+  if (elements.healthView.hidden) refreshStatus();
 });
 window.addEventListener('beforeunload', () => clearInterval(refreshTimer));

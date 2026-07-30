@@ -3,9 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { cloudDir, codeRoot } = require('./mary-paths');
 
-const root = __dirname;
-const cloudDir = path.join(root, 'local-cloud');
 const logsDir = path.join(cloudDir, 'logs');
 const pidPath = path.join(cloudDir, 'cloud.pid');
 
@@ -14,8 +13,8 @@ fs.mkdirSync(logsDir, { recursive: true });
 const stdout = fs.openSync(path.join(logsDir, 'cloud.out.log'), 'a');
 const stderr = fs.openSync(path.join(logsDir, 'cloud.err.log'), 'a');
 
-const child = spawn(process.execPath, [path.join(root, 'mary-local-cloud.js')], {
-  cwd: root,
+const child = spawn(process.execPath, [path.join(codeRoot, 'mary-local-cloud.js')], {
+  cwd: codeRoot,
   detached: true,
   stdio: ['ignore', stdout, stderr],
   windowsHide: true

@@ -1,6 +1,6 @@
 {
   "name": "mary-local-control",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Local recovery and control tools for a Mary AG P1 controller",
   "scripts": {
@@ -14,7 +14,8 @@
     "control:start": "node mary-control-start.js",
     "p1:serial-probe": "node mary-p1-serial-probe.js",
     "usb:wifi": "node mary-usb-wifi.js",
-    "recovery": "node mary-recovery.js"
+    "recovery": "node mary-recovery.js",
+    "installer:build": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/build-installer.ps1"
   },
   "dependencies": {
     "@brewskey/spark-server": "1.0.15",

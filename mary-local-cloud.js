@@ -6,10 +6,9 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { cloudDir: CLOUD_DIR, codeRoot: ROOT, dataRoot } = require('./mary-paths');
 
-const ROOT = __dirname;
-const CLOUD_DIR = path.join(ROOT, 'local-cloud');
-const CONFIG_PATH = path.join(ROOT, '.mary-local-cloud.json');
+const CONFIG_PATH = path.join(dataRoot, '.mary-local-cloud.json');
 const SETTINGS_PATH = path.join(CLOUD_DIR, 'settings.json');
 const PRELOAD_PATH = path.join(ROOT, 'mary-local-api-loopback.js');
 const SERVER_MAIN = require.resolve('@brewskey/spark-server/dist/main.js');

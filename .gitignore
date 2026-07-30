@@ -3,6 +3,10 @@
 .mary-local-cloud.json
 data.json
 node_modules/
+runtime/
+installer/output/
+installer/test-install/
+installer/*.log
 .npm-cache/
 .particle-tools/
 mary-backups/

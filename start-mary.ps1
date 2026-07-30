@@ -55,7 +55,19 @@ function Wait-Until {
 }
 
 try {
-  $nodePath = (Get-Command node.exe -ErrorAction Stop).Source
+  $bundledNode = Join-Path $maryRoot 'runtime\node.exe'
+  if (Test-Path -LiteralPath $bundledNode) {
+    $nodePath = $bundledNode
+    if (-not $env:MARY_DATA_DIR) {
+      $env:MARY_DATA_DIR = Join-Path $env:LOCALAPPDATA 'Mary Local Control'
+    }
+  } else {
+    $nodePath = (Get-Command node.exe -ErrorAction Stop).Source
+  }
+
+  if ($env:MARY_DATA_DIR) {
+    New-Item -ItemType Directory -Force -Path $env:MARY_DATA_DIR | Out-Null
+  }
 
   if (-not (Test-LocalPort -Port 8080)) {
     Start-Process `

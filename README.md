@@ -11,6 +11,7 @@ browser-based dashboard at `http://127.0.0.1:3180/`.
 
 - Local Particle-compatible cloud and device API
 - Cabinet connection and live sensor telemetry
+- Fast post-command telemetry confirmation with clear requested/pending states
 - StandBy and Growing modes
 - Grow-light, glass, climate, air-pump, and guarded water-pump controls
 - Single-phase factory schedules
@@ -18,6 +19,10 @@ browser-based dashboard at `http://127.0.0.1:3180/`.
 - Phase extensions and optional plant-height flowering triggers
 - Maintenance reminders and local activity history
 - Automated USB and Wi-Fi onboarding for additional Mary cabinets
+- Read-only device health checks with plain-language recovery guidance
+- Supervised one-component hardware tests with automatic restoration
+- Plant profiles for cannabis, leafy greens, herbs, fruiting crops, and strawberries
+- Portable backup and validated draft restore without credentials or hardware commands
 - One-click Windows launcher
 
 Some hardware controls remain intentionally unavailable until their firmware
@@ -69,12 +74,72 @@ mode electronically and verifies the result from the USB tools.
 For the early cabinet, unplug normal cabinet power before removing the top
 cover. Remove the four Phillips screws along the upper rear edge, lift the cover,
 and locate the upward-facing Micro-USB port beneath the wire bundle. Keep the
-cable clear of the grow-light cooling fans. USB alone can make Windows detect
-`P1` even though the cabinet lights remain off.
+cable clear of the grow-light cooling fans. The top-cover LED wires do not need
+to be unplugged; support the cover so the wiring is not strained. USB alone can
+make Windows detect `P1` even though the cabinet lights remain off.
+
+After reconnecting normal cabinet power, wait 2 to 5 minutes before deciding
+that the final top-light state is red. Some early cabinets hold red for about 30
+seconds during startup before ending on white.
 
 Do not copy another owner's configured `local-cloud` directory or
 `.mary-local-cloud.json`. Each installation generates and retains its own server
 credentials and cabinet records.
+
+## Health and recovery
+
+The **Health & recovery** tab checks the local controller, private local cloud,
+cabinet assignment, cabinet connection, live telemetry, grow-plan readiness,
+water-hardware profile, and lower-fan feedback without activating hardware. It
+also provides state-specific recovery steps and a copyable support summary. The
+summary masks the cabinet's 24-character ID and excludes Wi-Fi passwords and
+local-server credentials.
+
+Lower-fan warnings require 30 continuous seconds of requested airflow with no
+tachometer feedback. The supervised test center can briefly test the glass,
+grow lights, air pump, cooling, heating, and enabled water-transfer pump one
+component at a time. Lower-filter fans remain monitoring-only until their
+factory manual-control command is verified.
+
+## Plant profiles
+
+The grow-plan builder includes conservative starting profiles for photoperiod
+and autoflower cannabis, leafy greens, culinary herbs, compact fruiting
+vegetables, strawberries, and a custom phased plan. Profiles are starting
+points rather than cultivar-specific guarantees. Users should review every
+phase, choose compact cultivars where cabinet height is limited, and confirm
+plant response after changes.
+
+## Portable backup and restore
+
+The **Health & recovery** tab can export the selected cabinet's current grow
+plan and factory-schedule drafts, maintenance reminders, and supervised-test
+observations to a JSON file. The file excludes Wi-Fi passwords, local-cloud
+keys, and the complete Particle ID.
+
+Import validates the file before restoring anything. It restores editable
+drafts and browser-local history but does not enable water hardware or send
+commands to a cabinet. Review the imported plan or schedule and save it to Mary
+deliberately when ready.
+
+## Windows installer
+
+Versioned Windows setup packages can be built with:
+
+```powershell
+npm.cmd run installer:build
+```
+
+The build requires Inno Setup 6 or 7 and the production dependencies in
+`node_modules`. The resulting setup file is written to `installer/output`.
+It bundles Node.js and the Particle/serial dependencies, creates a **Start
+Mary** desktop shortcut, and adds a private-network firewall rule only for the
+cabinet connection port.
+
+Installed program files live under Program Files. Credentials, cabinet records,
+grow-plan metadata, logs, and other mutable data live separately under
+`%LOCALAPPDATA%\Mary Local Control`, so upgrades and normal uninstall/reinstall
+operations do not overwrite them.
 
 ## Local data and privacy
 
