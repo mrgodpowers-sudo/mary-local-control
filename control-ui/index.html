@@ -291,6 +291,40 @@
           <label><input type="radio" name="accentScope" value="top"> Top</label>
         </fieldset>
         <button class="button primary full-width" data-command="accent-apply">Apply accent</button>
+        <div class="accent-effect-panel">
+          <div class="effect-status-row">
+            <div>
+              <p class="eyebrow">Safe animations</p>
+              <h3>Effect presets</h3>
+            </div>
+            <span class="sensor-chip" id="accentEffectStatus" aria-live="polite">Stopped</span>
+          </div>
+          <label class="field-label">
+            Effect
+            <select id="accentEffectPreset">
+              <option value="gentle-pulse">Gentle pulse</option>
+              <option value="ocean-drift">Ocean drift</option>
+              <option value="sunset-glow">Sunset glow</option>
+              <option value="forest-shimmer">Forest shimmer</option>
+              <option value="lavender-dream">Lavender dream</option>
+              <option value="rainbow-drift">Rainbow drift</option>
+              <option value="candlelight">Candlelight</option>
+              <option value="moonlight">Moonlight</option>
+              <option value="top-front-wave">Top/front wave</option>
+              <option value="aurora-split">Aurora split</option>
+            </select>
+          </label>
+          <p class="muted effect-description" id="accentEffectDescription">
+            Slowly brightens and dims the selected accent color.
+          </p>
+          <div class="button-row">
+            <button class="button primary" id="accentEffectStartButton" type="button">Start effect</button>
+            <button class="button secondary" id="accentEffectStopButton" type="button" disabled>Stop effect</button>
+          </div>
+          <p class="microcopy">
+            Effects change color slowly, stop automatically after two minutes, and never control the grow lights. Top/front wave and Aurora split use both accent lights. Avoid decorative lighting during a photoperiod plant’s scheduled darkness.
+          </p>
+        </div>
       </article>
 
       <article class="panel control-card fan-card">
@@ -939,8 +973,8 @@
           <p>This is the Factory automation editor. It saves one repeating day/night schedule and replaces any complete guided plan. Saving leaves Mary in StandBy; select Enter Growing separately when you are ready.</p>
         </article>
         <article class="guide-card">
-          <h3>Accent color</h3>
-          <p>Changes Mary’s decorative status lighting. You can apply the color to all accent lights, the front light, or the top light. This does not change the plant’s grow-light spectrum or brightness.</p>
+          <h3>Accent color and effects</h3>
+          <p>Changes Mary’s decorative status lighting. Apply a fixed color to all accent lights, the front light, or the top light, or run one of ten slow effect presets. Effects stop after two minutes and restore the chosen fixed color. Top/front wave and Aurora split coordinate both lights. Stop an effect before making another manual color change. These controls never change the plant’s grow-light spectrum or brightness, but visible accent light should still be avoided during a photoperiod plant’s scheduled darkness.</p>
         </article>
       </div>
     </section>

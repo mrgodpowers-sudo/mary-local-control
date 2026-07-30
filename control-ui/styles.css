@@ -1156,6 +1156,29 @@ output {
 .button.disabled { border-color: var(--line); background: #0e1711; color: var(--muted); }
 .full-width { width: 100%; }
 
+.accent-effect-panel {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.effect-status-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.effect-status-row h3 {
+  margin: 3px 0 0;
+  font-size: 1rem;
+}
+
+.effect-description {
+  min-height: 3.1em;
+  margin-top: 10px;
+}
+
 .range-label {
   display: grid;
   gap: 12px;

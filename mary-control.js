@@ -1506,10 +1506,12 @@ async function runCommand(input) {
     };
   }
 
-  recordActivity(
-    Number(result.return_value) < 0 ? 'warning' : 'success',
-    `${spec.message} — device returned ${result.return_value}`
-  );
+  if (!(input.command === 'accent' && input.effectFrame === true)) {
+    recordActivity(
+      Number(result.return_value) < 0 ? 'warning' : 'success',
+      `${spec.message} — device returned ${result.return_value}`
+    );
+  }
   const accepted = Number(result.return_value) >= 0;
   const responseMessage = !accepted && input.command === 'growLight'
     ? 'Grow-light command rejected by the factory controller'
