@@ -20,6 +20,12 @@ const elements = {
   healthDashboardButton: document.querySelector('#healthDashboardButton'),
   healthSupportSummary: document.querySelector('#healthSupportSummary'),
   healthCopyButton: document.querySelector('#healthCopyButton'),
+  backupExportButton: document.querySelector('#backupExportButton'),
+  backupFileInput: document.querySelector('#backupFileInput'),
+  backupPreview: document.querySelector('#backupPreview'),
+  backupPreviewTitle: document.querySelector('#backupPreviewTitle'),
+  backupPreviewCopy: document.querySelector('#backupPreviewCopy'),
+  backupImportButton: document.querySelector('#backupImportButton'),
   diagnosticSelect: document.querySelector('#diagnosticSelect'),
   diagnosticDescription: document.querySelector('#diagnosticDescription'),
   diagnosticSupervision: document.querySelector('#diagnosticSupervision'),
@@ -175,6 +181,7 @@ let fanNoFeedbackSince = 0;
 let lastDiagnostic = null;
 let commandConfirmationInProgress = false;
 let latestStatusData = null;
+let pendingPortableBackup = null;
 
 function showAppView(viewName, savePreference = true) {
   const validView = ['dashboard', 'health', 'setup', 'how-to'].includes(viewName)
@@ -246,6 +253,15 @@ function fanHealth(sensor) {
   if (!sensor) {
     fanNoFeedbackSince = 0;
     return healthCheck('info', 'Lower fan feedback', 'Waiting for live cabinet telemetry.');
+  }
+
+  if (String(sensor.mode || '').toLowerCase() !== 'growing') {
+    fanNoFeedbackSince = 0;
+    return healthCheck(
+      'info',
+      'Lower fan feedback',
+      `${sensor.mode || 'The current mode'} does not require a lower-fan movement check. The firmware may retain nonzero target values while the fans are stopped.`
+    );
   }
 
   const targets = [Number(sensor.inFanS), Number(sensor.outFanS)].filter(Number.isFinite);
@@ -412,6 +428,7 @@ function setHealthAction(action, title, message, label = '') {
   elements.healthActionButton.dataset.action = action;
   elements.healthActionButton.textContent = label;
   elements.healthActionButton.hidden = !action;
+  elements.healthDashboardButton.hidden = action === 'dashboard';
 }
 
 function renderHealth(data) {
@@ -553,6 +570,281 @@ elements.healthCopyButton.addEventListener('click', async () => {
   } catch {
     showToast('The browser could not copy the summary. Select the text and copy it manually.', true);
   }
+});
+
+function portableDiagnosticHistory() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(diagnosticHistoryKey()) || '[]');
+    if (!Array.isArray(stored)) return [];
+    return stored.slice(0, 20).map((entry) => ({
+      time: String(entry.time || ''),
+      diagnostic: String(entry.diagnostic || ''),
+      label: String(entry.label || '').slice(0, 80),
+      observed: Boolean(entry.observed),
+      telemetryObserved: Boolean(entry.telemetryObserved),
+      restored: Boolean(entry.restored)
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function portableMaintenanceTasks() {
+  return readMaintenanceTasks().map((task) => ({
+    id: task.id,
+    nextDue: Number(task.nextDue),
+    lastCompleted: task.lastCompleted || null
+  }));
+}
+
+function downloadJson(filename, value) {
+  const blob = new Blob([`${JSON.stringify(value, null, 2)}\n`], {
+    type: 'application/json'
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function exportPortableBackup() {
+  elements.backupExportButton.disabled = true;
+  elements.backupExportButton.textContent = 'Preparing backup…';
+  try {
+    const requests = [
+      fetch(deviceUrl('/api/status'), { cache: 'no-store' }),
+      fetch('/api/automation/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Mary-Control': 'local'
+        },
+        body: JSON.stringify(scheduleInput())
+      })
+    ];
+    if (currentGrowPlan) {
+      requests.push(
+        fetch('/api/grow-plan/preview', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Mary-Control': 'local'
+          },
+          body: JSON.stringify(currentGrowPlan)
+        })
+      );
+    }
+    const responses = await Promise.all(requests);
+    const [status, automation, growPlan = null] = await Promise.all(
+      responses.map((response) => response.json())
+    );
+    const [statusResponse, automationResponse, growPlanResponse] = responses;
+    if (!statusResponse.ok) throw new Error(status.error || 'Unable to read cabinet settings');
+    if (!automationResponse.ok) {
+      throw new Error(automation.error || 'The current grow schedule is not valid');
+    }
+    if (growPlanResponse && !growPlanResponse.ok) {
+      throw new Error(growPlan.error || 'The current grow-plan draft is not valid');
+    }
+
+    const backup = {
+      format: 'mary-local-control-portable-backup',
+      version: 1,
+      createdAt: new Date().toISOString(),
+      cabinetName: String(status.name || 'Mary').slice(0, 80),
+      contents: {
+        growPlan: growPlan?.plan || null,
+        schedule: automation.config || null,
+        maintenance: portableMaintenanceTasks(),
+        diagnosticHistory: portableDiagnosticHistory(),
+        waterHardwareWasEnabled: Boolean(status.profile?.waterHardwareEnabled)
+      },
+      safety: {
+        containsCredentials: false,
+        waterHardwareProfileIsReferenceOnly: true,
+        hardwareCommandsRequiredAfterImport: true
+      }
+    };
+    const date = new Date().toISOString().slice(0, 10);
+    downloadJson(`mary-portable-backup-${date}.json`, backup);
+    showToast('Portable Mary backup downloaded');
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    elements.backupExportButton.disabled = false;
+    elements.backupExportButton.textContent = 'Export portable backup';
+  }
+}
+
+function validPortableDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function validatedPortableMaintenance(input) {
+  const incoming = Array.isArray(input) ? input : [];
+  const byId = new Map(incoming.map((task) => [String(task.id || ''), task]));
+  return defaultMaintenanceTasks.map((definition) => {
+    const saved = byId.get(definition.id) || {};
+    const nextDue = Number(saved.nextDue);
+    return {
+      ...definition,
+      nextDue: Number.isFinite(nextDue)
+        ? nextDue
+        : Date.now() + definition.initialDelayDays * 24 * 60 * 60 * 1000,
+      lastCompleted: validPortableDate(saved.lastCompleted)
+    };
+  });
+}
+
+function validatedPortableDiagnostics(input) {
+  if (!Array.isArray(input)) return [];
+  const allowed = new Set(['glass', 'grow-light', 'air-pump', 'cooling', 'heating', 'water-pump']);
+  return input
+    .filter((entry) => entry && allowed.has(String(entry.diagnostic || '')))
+    .slice(0, 20)
+    .map((entry) => ({
+      time: validPortableDate(entry.time) || new Date().toISOString(),
+      diagnostic: String(entry.diagnostic),
+      label: String(entry.label || entry.diagnostic).slice(0, 80),
+      observed: Boolean(entry.observed),
+      telemetryObserved: Boolean(entry.telemetryObserved),
+      restored: Boolean(entry.restored)
+    }));
+}
+
+async function validatePortableBackup(file) {
+  if (!file) return;
+  pendingPortableBackup = null;
+  elements.backupImportButton.disabled = true;
+  elements.backupPreview.dataset.state = 'checking';
+  elements.backupPreviewTitle.textContent = 'Checking backup';
+  elements.backupPreviewCopy.textContent = 'Validating the file and its grow settings.';
+  try {
+    if (file.size > 1024 * 1024) throw new Error('The selected backup is larger than 1 MB');
+    const backup = JSON.parse(await file.text());
+    if (
+      backup?.format !== 'mary-local-control-portable-backup' ||
+      Number(backup?.version) !== 1 ||
+      !backup.contents ||
+      typeof backup.contents !== 'object'
+    ) {
+      throw new Error('This is not a supported Mary portable backup');
+    }
+
+    let growPlan = null;
+    if (backup.contents.growPlan) {
+      const response = await fetch('/api/grow-plan/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Mary-Control': 'local'
+        },
+        body: JSON.stringify(backup.contents.growPlan)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The backed-up grow plan is invalid');
+      growPlan = data.plan;
+    }
+
+    let schedule = null;
+    if (backup.contents.schedule) {
+      const response = await fetch('/api/automation/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Mary-Control': 'local'
+        },
+        body: JSON.stringify(backup.contents.schedule)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The backed-up schedule is invalid');
+      schedule = data.config;
+    }
+
+    const maintenance = validatedPortableMaintenance(backup.contents.maintenance);
+    const diagnostics = validatedPortableDiagnostics(backup.contents.diagnosticHistory);
+    pendingPortableBackup = {
+      cabinetName: String(backup.cabinetName || 'Mary').slice(0, 80),
+      createdAt: validPortableDate(backup.createdAt),
+      growPlan,
+      schedule,
+      maintenance,
+      diagnostics,
+      waterHardwareWasEnabled: Boolean(backup.contents.waterHardwareWasEnabled)
+    };
+    const parts = [
+      growPlan ? `${growPlan.phases.length}-phase grow plan` : 'no grow plan',
+      schedule ? 'factory schedule draft' : 'no factory schedule',
+      `${maintenance.length} reminders`,
+      `${diagnostics.length} test observations`
+    ];
+    elements.backupPreview.dataset.state = 'ready';
+    elements.backupPreviewTitle.textContent = 'Backup is valid';
+    elements.backupPreviewCopy.textContent =
+      `${parts.join(' · ')}. Water hardware will remain unchanged.`;
+    elements.backupImportButton.disabled = false;
+  } catch (error) {
+    elements.backupPreview.dataset.state = 'error';
+    elements.backupPreviewTitle.textContent = 'Backup cannot be imported';
+    elements.backupPreviewCopy.textContent = error.message;
+    showToast(error.message, true);
+  }
+}
+
+function populateScheduleDraft(config) {
+  if (!config) return;
+  elements.schedulePreset.value = config.recipe || 'custom';
+  elements.scheduleStart.value = config.startTime;
+  elements.scheduleEnd.value = config.endTime;
+  elements.scheduleSpectrum.value = config.spectrum;
+  elements.scheduleBrightness.value = config.brightness;
+  elements.scheduleBrightnessValue.textContent = `${config.brightness}%`;
+  elements.scheduleDayTemperature.value = config.dayTemperature;
+  elements.scheduleNightTemperature.value = config.nightTemperature;
+  elements.scheduleAirflow.value = String(config.airflow);
+  elements.schedulePumpRatio.value = String(config.pumpRatio);
+  updateScheduleTemperatureEquivalents();
+  elements.scheduleState.textContent = 'Imported draft';
+  elements.scheduleCopy.textContent = 'Review this imported schedule, then select Save schedule to Mary if you want to use it.';
+}
+
+function importPortableBackup() {
+  if (!pendingPortableBackup) return;
+  const backup = pendingPortableBackup;
+  if (backup.growPlan) {
+    const draft = { ...backup.growPlan, appliedAt: null, importedAt: new Date().toISOString() };
+    localStorage.setItem(growDraftStorageKey(), JSON.stringify(draft));
+    renderGrowPlan(draft);
+  }
+  populateScheduleDraft(backup.schedule);
+  localStorage.setItem(maintenanceStorageKey(), JSON.stringify(backup.maintenance));
+  localStorage.setItem(diagnosticHistoryKey(), JSON.stringify(backup.diagnostics));
+  renderMaintenance();
+  elements.backupPreview.dataset.state = 'imported';
+  elements.backupPreviewTitle.textContent = 'Backup imported as drafts';
+  elements.backupPreviewCopy.textContent =
+    'Review the imported grow plan and schedule on the Dashboard. Nothing was sent to Mary and the water-hardware setting was not changed.';
+  elements.backupImportButton.disabled = true;
+  showToast('Portable settings restored; review and save the desired plan to Mary');
+}
+
+elements.backupExportButton.addEventListener('click', exportPortableBackup);
+elements.backupFileInput.addEventListener('change', () => {
+  validatePortableBackup(elements.backupFileInput.files?.[0]);
+});
+elements.backupImportButton.addEventListener('click', () => {
+  if (!pendingPortableBackup) return;
+  confirmAction(
+    'Import this portable backup?',
+    'This restores editable plan and schedule drafts, reminders, and test observations. It does not send commands to Mary or enable water hardware.',
+    importPortableBackup
+  );
 });
 
 const diagnosticDefinitions = {
@@ -2542,7 +2834,6 @@ async function loadDevices() {
     await loadGrowPlan();
     await loadAutomation();
     await refreshStatus();
-    if (!elements.healthView.hidden) await refreshHealth();
   } catch (error) {
     setConnection('offline', 'Controller error');
     showToast(error.message, true);
@@ -3133,12 +3424,10 @@ updateScheduleTemperatureEquivalents();
 loadDevices();
 refreshTimer = setInterval(() => {
   if (document.visibilityState !== 'visible' || commandConfirmationInProgress) return;
-  if (!elements.healthView.hidden) refreshHealth();
-  else refreshStatus();
+  if (elements.healthView.hidden) refreshStatus();
 }, 15000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || commandConfirmationInProgress) return;
-  if (!elements.healthView.hidden) refreshHealth();
-  else refreshStatus();
+  if (elements.healthView.hidden) refreshStatus();
 });
 window.addEventListener('beforeunload', () => clearInterval(refreshTimer));

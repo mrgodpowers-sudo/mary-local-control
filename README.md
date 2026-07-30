@@ -22,6 +22,7 @@ browser-based dashboard at `http://127.0.0.1:3180/`.
 - Read-only device health checks with plain-language recovery guidance
 - Supervised one-component hardware tests with automatic restoration
 - Plant profiles for cannabis, leafy greens, herbs, fruiting crops, and strawberries
+- Portable backup and validated draft restore without credentials or hardware commands
 - One-click Windows launcher
 
 Some hardware controls remain intentionally unavailable until their firmware
@@ -108,6 +109,37 @@ vegetables, strawberries, and a custom phased plan. Profiles are starting
 points rather than cultivar-specific guarantees. Users should review every
 phase, choose compact cultivars where cabinet height is limited, and confirm
 plant response after changes.
+
+## Portable backup and restore
+
+The **Health & recovery** tab can export the selected cabinet's current grow
+plan and factory-schedule drafts, maintenance reminders, and supervised-test
+observations to a JSON file. The file excludes Wi-Fi passwords, local-cloud
+keys, and the complete Particle ID.
+
+Import validates the file before restoring anything. It restores editable
+drafts and browser-local history but does not enable water hardware or send
+commands to a cabinet. Review the imported plan or schedule and save it to Mary
+deliberately when ready.
+
+## Windows installer
+
+Versioned Windows setup packages can be built with:
+
+```powershell
+npm.cmd run installer:build
+```
+
+The build requires Inno Setup 6 or 7 and the production dependencies in
+`node_modules`. The resulting setup file is written to `installer/output`.
+It bundles Node.js and the Particle/serial dependencies, creates a **Start
+Mary** desktop shortcut, and adds a private-network firewall rule only for the
+cabinet connection port.
+
+Installed program files live under Program Files. Credentials, cabinet records,
+grow-plan metadata, logs, and other mutable data live separately under
+`%LOCALAPPDATA%\Mary Local Control`, so upgrades and normal uninstall/reinstall
+operations do not overwrite them.
 
 ## Local data and privacy
 

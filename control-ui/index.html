@@ -515,6 +515,38 @@
       </article>
     </section>
 
+    <section class="panel backup-center" aria-labelledby="backupHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Portable local settings</p>
+          <h2 id="backupHeading">Backup &amp; restore</h2>
+        </div>
+        <span class="sensor-chip">No credentials</span>
+      </div>
+      <p class="muted">Export grow-plan and schedule drafts, reminders, and supervised-test observations to one JSON file. Wi-Fi passwords, local-cloud keys, and the cabinet’s complete Particle ID are never included.</p>
+      <div class="backup-layout">
+        <article class="backup-action">
+          <h3>Create a backup</h3>
+          <p>Download the selected cabinet’s portable settings. Keep the file somewhere outside this computer if you want protection from a drive failure.</p>
+          <button class="button primary full-width" id="backupExportButton" type="button">Export portable backup</button>
+        </article>
+        <article class="backup-action">
+          <h3>Restore from a backup</h3>
+          <p>Select a Mary backup to validate it first. Importing restores editable drafts and local reminders but sends no hardware commands.</p>
+          <label class="file-picker" for="backupFileInput">
+            Select Mary backup
+            <input id="backupFileInput" type="file" accept=".json,application/json">
+          </label>
+          <div class="backup-preview" id="backupPreview" data-state="idle" aria-live="polite">
+            <strong id="backupPreviewTitle">No backup selected</strong>
+            <span id="backupPreviewCopy">The file will be checked before anything is restored.</span>
+          </div>
+          <button class="button secondary full-width" id="backupImportButton" type="button" disabled>Import validated backup</button>
+        </article>
+      </div>
+      <div class="warning">For safety, importing never enables a water pump and never writes a schedule to Mary. Review the imported draft, then deliberately select Save schedule or Save grow plan to Mary.</div>
+    </section>
+
     <section class="panel diagnostic-center" aria-labelledby="diagnosticHeading">
       <div class="section-heading">
         <div>
@@ -923,11 +955,11 @@
       <div class="guide-grid">
         <article class="guide-card">
           <h3>Read-only health check</h3>
-          <p>Start here when Mary is offline, readings are missing, or a fan appears stopped. The check reads status without activating cabinet hardware and recommends the next recovery step.</p>
+          <p>Start here when Mary is offline, readings are missing, or a fan appears stopped. The check runs once when you open the tab or select <strong>Run check again</strong>; it does not continuously activate or poll hardware.</p>
         </article>
         <article class="guide-card">
           <h3>Thirty-second fan confirmation</h3>
-          <p>If Mary requests lower-fan airflow but reports zero tachometer feedback, the app waits 30 seconds before showing a warning. This avoids treating a short transition as a failure.</p>
+          <p>While Mary is Growing, if it requests lower-fan airflow but reports zero tachometer feedback, the app waits 30 seconds before showing a warning. In StandBy, retained target values with stopped fans are informational and do not trigger an attention warning.</p>
         </article>
         <article class="guide-card">
           <h3>Supervised component tests</h3>
@@ -940,6 +972,10 @@
         <article class="guide-card">
           <h3>Copy a support summary</h3>
           <p>Run the health check, then copy its masked summary when asking for help. It includes connection, telemetry, grow-plan, hardware-profile, fan-feedback, and recent test information without exposing Wi-Fi passwords, server credentials, or the complete Particle ID.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Backup &amp; restore</h3>
+          <p>Export a portable JSON backup after changing a grow plan or completing important setup. Import validates the file and restores editable plan and schedule drafts, reminders, and test observations. It does not enable water hardware or send settings to Mary; review and save the desired plan separately.</p>
         </article>
         <article class="guide-card">
           <h3>Lower fans remain monitoring-only</h3>
