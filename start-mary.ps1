@@ -77,7 +77,8 @@ try {
       -WindowStyle Hidden
 
     if (-not (Wait-Until -Condition { Test-LocalPort -Port 8080 })) {
-      throw 'The Mary local cloud did not start. Restart Windows and try the shortcut again.'
+      $cloudErrorLog = Join-Path $env:MARY_DATA_DIR 'local-cloud\logs\cloud.err.log'
+      throw "The Mary local cloud did not start.`n`nError log:`n$cloudErrorLog"
     }
   }
 

@@ -135,16 +135,11 @@ function main() {
   console.log(`Mary local cloud API: http://127.0.0.1:${config.apiPort}`);
   console.log('Device OS auto-updates: disabled');
 
-  const existingNodeOptions = process.env.NODE_OPTIONS
-    ? `${process.env.NODE_OPTIONS} `
-    : '';
-
-  const child = spawn(process.execPath, [SERVER_MAIN], {
+  const child = spawn(process.execPath, ['--require', PRELOAD_PATH, SERVER_MAIN], {
     cwd: CLOUD_DIR,
     env: {
       ...process.env,
       LOG_LEVEL: process.env.LOG_LEVEL || 'warn',
-      NODE_OPTIONS: `${existingNodeOptions}--require=${PRELOAD_PATH}`,
       NODE_PORT: String(config.apiPort)
     },
     // The upstream server prints its full settings object and HTTP bodies to
