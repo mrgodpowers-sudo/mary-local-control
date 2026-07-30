@@ -6,19 +6,16 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { cloudDir, codeRoot, dataRoot } = require('./mary-paths');
 
-const root = __dirname;
 const port = Number(process.env.MARY_USB_WIFI_PORT || 3178);
 const serialPort = process.env.MARY_SERIAL_PORT || 'COM7';
-const particleCli = path.join(
-  root,
-  '.particle-tools',
-  'node_modules',
-  'particle-cli',
-  'src',
-  'index.js'
-);
-const pidPath = path.join(root, 'local-cloud', 'usb-wifi.pid');
+const particleCliCandidates = [
+  path.join(codeRoot, 'node_modules', 'particle-cli', 'src', 'index.js'),
+  path.join(dataRoot, '.particle-tools', 'node_modules', 'particle-cli', 'src', 'index.js')
+];
+const particleCli = particleCliCandidates.find((candidate) => fs.existsSync(candidate)) || '';
+const pidPath = path.join(cloudDir, 'usb-wifi.pid');
 let configuring = false;
 
 const page = `<!doctype html>
@@ -242,7 +239,7 @@ async function configureWifi(credentials) {
         tempPath
       ],
       {
-        cwd: root,
+        cwd: codeRoot,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe']
       }

@@ -3,10 +3,9 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { cloudDir, dataRoot } = require('./mary-paths');
 
-const root = __dirname;
-const cloudDir = path.join(root, 'local-cloud');
-const configPath = path.join(root, '.mary-local-cloud.json');
+const configPath = path.join(dataRoot, '.mary-local-cloud.json');
 const settingsPath = path.join(cloudDir, 'settings.json');
 const pidPath = path.join(cloudDir, 'cloud.pid');
 

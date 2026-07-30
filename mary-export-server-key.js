@@ -3,16 +3,15 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { cloudDir } = require('./mary-paths');
 
 const sourcePath = path.join(
-  __dirname,
-  'local-cloud',
+  cloudDir,
   'data',
   'default_key.pub.pem'
 );
 const outputPath = path.join(
-  __dirname,
-  'local-cloud',
+  cloudDir,
   'data',
   'default_key.pub.der'
 );

@@ -1,9 +1,26 @@
 'use strict';
 
 const path = require('node:path');
-const { SerialPort } = require(
-  path.join(__dirname, '.particle-tools', 'node_modules', 'serialport')
-);
+const { codeRoot, dataRoot } = require('./mary-paths');
+
+const serialPortCandidates = [
+  path.join(codeRoot, 'node_modules', 'serialport'),
+  path.join(dataRoot, '.particle-tools', 'node_modules', 'serialport')
+];
+const serialPortPackage = serialPortCandidates.find((candidate) => {
+  try {
+    require.resolve(candidate);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+if (!serialPortPackage) {
+  throw new Error('The bundled serial-port tools are unavailable.');
+}
+
+const { SerialPort } = require(serialPortPackage);
 
 const portName = process.env.MARY_SERIAL_PORT || 'COM7';
 const command = process.argv[2] || 'i';

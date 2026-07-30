@@ -4,15 +4,15 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { createOnboarding } = require('./mary-onboarding');
+const { cloudDir, codeRoot, dataRoot } = require('./mary-paths');
 
-const root = __dirname;
-const uiDir = path.join(root, 'control-ui');
-const cloudConfigPath = path.join(root, '.mary-local-cloud.json');
-const pidPath = path.join(root, 'local-cloud', 'control.pid');
-const automationPath = path.join(root, 'local-cloud', 'automation.json');
-const profilesPath = path.join(root, 'local-cloud', 'device-profiles.json');
-const activityPath = path.join(root, 'local-cloud', 'activity.json');
-const growPlansPath = path.join(root, 'local-cloud', 'grow-plans.json');
+const uiDir = path.join(codeRoot, 'control-ui');
+const cloudConfigPath = path.join(dataRoot, '.mary-local-cloud.json');
+const pidPath = path.join(cloudDir, 'control.pid');
+const automationPath = path.join(cloudDir, 'automation.json');
+const profilesPath = path.join(cloudDir, 'device-profiles.json');
+const activityPath = path.join(cloudDir, 'activity.json');
+const growPlansPath = path.join(cloudDir, 'grow-plans.json');
 const host = process.env.MARY_CONTROL_HOST || '127.0.0.1';
 const port = Number(process.env.MARY_CONTROL_PORT || 3180);
 const cloudApi = 'http://127.0.0.1:8080';
@@ -368,6 +368,31 @@ function validatedGrowPhase(input, index) {
 }
 
 function validatedGrowPlan(input) {
+  const allowedPlantProfiles = [
+    'cannabis-photoperiod',
+    'cannabis-autoflower',
+    'leafy-greens',
+    'culinary-herbs',
+    'fruiting-vegetables',
+    'strawberries',
+    'custom'
+  ];
+  const plantProfile = String(input.plantProfile || 'cannabis-photoperiod');
+  if (!allowedPlantProfiles.includes(plantProfile)) {
+    throw new Error('Select a valid plant profile');
+  }
+  const allowedPlantCategories = [
+    'cannabis',
+    'leafy-greens',
+    'herbs',
+    'fruiting-crops',
+    'strawberries',
+    'custom'
+  ];
+  const plantCategory = String(input.plantCategory || 'cannabis');
+  if (!allowedPlantCategories.includes(plantCategory)) {
+    throw new Error('Select a valid plant category');
+  }
   const floweringType = String(input.floweringType || '');
   if (!['photoperiod', 'autoflower'].includes(floweringType)) {
     throw new Error('Select photoperiod or autoflower');
@@ -401,7 +426,9 @@ function validatedGrowPlan(input) {
   }
 
   return {
-    version: 1,
+    version: 2,
+    plantProfile,
+    plantCategory,
     cultivar: textValue(input.cultivar, 80, 'Cultivar name'),
     cultivarType,
     floweringType,
@@ -659,6 +686,35 @@ function phaseDataAvailable(phase) {
   );
 }
 
+async function currentTelemetry(requestedID) {
+  const device = await ownedDevice(requestedID);
+  if (!device) {
+    return {
+      configured: false,
+      connected: false,
+      sensor: null
+    };
+  }
+
+  let sensor = null;
+  if (device.connected) {
+    try {
+      sensor = await variableValue(device.id, 'sensor_info_str');
+    } catch {
+      sensor = null;
+    }
+  }
+
+  return {
+    configured: true,
+    connected: Boolean(device.connected),
+    deviceId: device.id,
+    name: device.name || 'Mary',
+    lastHeard: device.last_heard || null,
+    sensor: publicSensorData(sensor)
+  };
+}
+
 async function currentStatus(requestedID) {
   const device = await ownedDevice(requestedID);
   if (!device) {
@@ -872,6 +928,163 @@ function commandSpec(input) {
   }
 
   throw new Error('That control is not available');
+}
+
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function sensorObserved(device, predicate, durationMilliseconds) {
+  const deadline = Date.now() + durationMilliseconds;
+  let observed = false;
+  while (Date.now() < deadline && !observed) {
+    try {
+      const sensor = await variableValue(device.id, 'sensor_info_str');
+      observed = Boolean(sensor && predicate(sensor));
+    } catch {
+      observed = false;
+    }
+    if (!observed) await delay(400);
+  }
+  return observed;
+}
+
+async function restoreDiagnosticFunction(device, functionName, argument) {
+  let restored = false;
+  for (let attempt = 0; attempt < 3 && !restored; attempt += 1) {
+    try {
+      const result = await invokeDeviceFunction(device, functionName, argument);
+      restored = Number(result.return_value) >= 0;
+    } catch {
+      restored = false;
+    }
+    if (!restored) await delay(500);
+  }
+  return restored;
+}
+
+async function runHardwareDiagnostic(device, input) {
+  if (input.safetyConfirmed !== true || input.supervisionConfirmed !== true) {
+    throw new Error('Confirm StandBy mode, direct supervision, and cabinet safety before testing hardware');
+  }
+
+  const diagnostic = String(input.diagnostic || '');
+  if (diagnostic === 'water-pump') {
+    if (!deviceProfile(device.id).waterHardwareEnabled) {
+      throw new Error('Water hardware is disabled in this device profile');
+    }
+    const result = await runWaterPumpPulse(device, {
+      safetyConfirmed: true,
+      waterPathConfirmed: input.waterPathConfirmed === true
+    });
+    return {
+      ...result,
+      diagnostic,
+      observedByTelemetry: Boolean(result.ok),
+      restored: true
+    };
+  }
+
+  const sensorBefore = await variableValue(device.id, 'sensor_info_str');
+  if (!sensorBefore || sensorBefore.mode !== 'StandBy') {
+    throw new Error('Put Mary in StandBy before running a supervised hardware test');
+  }
+
+  let functionName;
+  let testArgument;
+  let restoreArgument;
+  let durationMilliseconds;
+  let label;
+  let predicate;
+
+  if (diagnostic === 'grow-light') {
+    if (input.doorClosedConfirmed !== true) {
+      throw new Error('Close the cabinet door before testing the grow lights');
+    }
+    functionName = 'setGrowLED';
+    testArgument = '111111,1A1A1A1A1A1A';
+    restoreArgument = '111111,000000000000';
+    durationMilliseconds = 7000;
+    label = 'Grow-light test at 10%';
+    predicate = (sensor) =>
+      ['fBTw', 'mBTw', 'rBTw', 'fBTc', 'mBTc', 'rBTc'].some(
+        (field) => Number(sensor[field]) > 0
+      );
+  } else if (diagnostic === 'glass') {
+    functionName = 'setEglass';
+    const initialClear = Number(sensorBefore.GlsClr) === 1;
+    testArgument = initialClear ? '0' : '1';
+    restoreArgument = initialClear ? '1' : '0';
+    durationMilliseconds = 7000;
+    label = initialClear ? 'Fog-glass test' : 'Clear-glass test';
+    predicate = (sensor) => Number(sensor.GlsClr) === Number(testArgument);
+  } else if (diagnostic === 'air-pump') {
+    functionName = 'setAirPump';
+    const initialLevel = [0, 25, 40, 110].includes(Number(sensorBefore.AirPumpSpd))
+      ? Number(sensorBefore.AirPumpSpd)
+      : 0;
+    testArgument = '25';
+    restoreArgument = String(initialLevel);
+    durationMilliseconds = 8000;
+    label = 'Air-pump test at Quiet level';
+    predicate = (sensor) => Number(sensor.AirPumpSpd) > 0;
+  } else if (diagnostic === 'cooling' || diagnostic === 'heating') {
+    functionName = 'setAC';
+    const initialClimate = [0, 1, 2].includes(
+      Number(sensorBefore.ActAcStat ?? sensorBefore.AcStat)
+    )
+      ? Number(sensorBefore.ActAcStat ?? sensorBefore.AcStat)
+      : 0;
+    testArgument = diagnostic === 'cooling' ? '1' : '2';
+    restoreArgument = String(initialClimate);
+    durationMilliseconds = 12_000;
+    label = diagnostic === 'cooling' ? 'Cooling test' : 'Heating test';
+    predicate = (sensor) =>
+      Number(sensor.ActAcStat ?? sensor.AcStat) === Number(testArgument);
+  } else {
+    throw new Error('Select a supported supervised hardware test');
+  }
+
+  if (!Array.isArray(device.functions) || !device.functions.includes(functionName)) {
+    throw new Error('The connected firmware does not provide the selected test control');
+  }
+
+  const started = await invokeDeviceFunction(device, functionName, testArgument);
+  if (Number(started.return_value) < 0) {
+    throw new Error(`Mary rejected the ${label.toLowerCase()}`);
+  }
+  recordActivity('warning', `${label} started under direct supervision`);
+
+  let observedByTelemetry = false;
+  let restored = false;
+  try {
+    observedByTelemetry = await sensorObserved(device, predicate, durationMilliseconds);
+  } finally {
+    restored = await restoreDiagnosticFunction(device, functionName, restoreArgument);
+  }
+
+  if (!restored) {
+    recordActivity('error', `${label} did not confirm automatic restoration`);
+    throw new Error(
+      `${label} finished, but Mary did not confirm the automatic stop or restoration. Turn off cabinet power and inspect it before continuing`
+    );
+  }
+
+  recordActivity(
+    observedByTelemetry ? 'success' : 'warning',
+    observedByTelemetry
+      ? `${label} completed; telemetry changed and the previous safe state was restored`
+      : `${label} completed; telemetry did not show the change, but the previous safe state was restored`
+  );
+  return {
+    ok: observedByTelemetry,
+    diagnostic,
+    observedByTelemetry,
+    restored: true,
+    message: observedByTelemetry
+      ? `${label} completed and Mary restored the previous safe state`
+      : `${label} command completed and Mary restored the previous safe state, but telemetry did not confirm the change`
+  };
 }
 
 async function runWaterPumpPulse(device, input) {
@@ -1224,6 +1437,9 @@ async function runCommand(input) {
   if (input.command === 'waterPumpOff') {
     return stopWaterPump(device);
   }
+  if (input.command === 'hardwareDiagnostic') {
+    return runHardwareDiagnostic(device, input);
+  }
 
   const spec = commandSpec(input);
   if (!Array.isArray(device.functions) || !device.functions.includes(spec.functionName)) {
@@ -1363,7 +1579,8 @@ function serveFile(response, filename) {
 }
 
 const onboarding = createOnboarding({
-  root,
+  codeRoot,
+  dataRoot,
   cloudRequest,
   ownedDevices
 });
@@ -1388,6 +1605,12 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/api/status') {
       const deviceID = url.searchParams.get('deviceId') || '';
       sendJson(response, 200, await serializeDeviceIo(() => currentStatus(deviceID)));
+      return;
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/telemetry') {
+      const deviceID = url.searchParams.get('deviceId') || '';
+      sendJson(response, 200, await serializeDeviceIo(() => currentTelemetry(deviceID)));
       return;
     }
 

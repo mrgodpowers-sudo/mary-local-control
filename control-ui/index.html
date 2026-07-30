@@ -27,6 +27,7 @@
 
   <nav class="app-tabs" aria-label="Application sections" role="tablist">
     <button class="app-tab is-active" id="dashboardTabButton" type="button" role="tab" aria-selected="true" aria-controls="dashboardView">Dashboard</button>
+    <button class="app-tab" id="healthTabButton" type="button" role="tab" aria-selected="false" aria-controls="healthView">Health &amp; recovery</button>
     <button class="app-tab" id="setupTabButton" type="button" role="tab" aria-selected="false" aria-controls="setupView">Set up a Mary</button>
     <button class="app-tab" id="howToTabButton" type="button" role="tab" aria-selected="false" aria-controls="howToView">How to</button>
   </nav>
@@ -330,14 +331,26 @@
         </div>
         <span class="sensor-chip" id="growPlanState">Preview only</span>
       </div>
-      <p class="muted">Create a phase-by-phase starting plan. Nothing is sent to Mary until a later, separate confirmation.</p>
+      <p class="muted">Choose a plant profile, then create a phase-by-phase starting plan. Nothing is sent to Mary until a later, separate confirmation.</p>
       <div class="grow-profile-fields">
         <label>
-          Strain or cultivar
-          <input id="growCultivar" type="text" maxlength="80" placeholder="Example: cultivar name">
+          Plant profile
+          <select id="growPlantProfile">
+            <option value="cannabis-photoperiod">Cannabis - photoperiod</option>
+            <option value="cannabis-autoflower">Cannabis - autoflower</option>
+            <option value="leafy-greens">Leafy greens</option>
+            <option value="culinary-herbs">Culinary herbs</option>
+            <option value="fruiting-vegetables">Fruiting vegetables</option>
+            <option value="strawberries">Strawberries</option>
+            <option value="custom">Custom phased plan</option>
+          </select>
         </label>
         <label>
-          Cultivar type
+          Plant or cultivar name
+          <input id="growCultivar" type="text" maxlength="80" placeholder="Example: cultivar name">
+        </label>
+        <label id="growCultivarTypeField">
+          Cannabis type
           <select id="growCultivarType">
             <option value="hybrid">Hybrid</option>
             <option value="indica">Indica</option>
@@ -345,7 +358,7 @@
             <option value="other">Other / unknown</option>
           </select>
         </label>
-        <label>
+        <label id="growFloweringTypeField">
           Flowering behavior
           <select id="growFloweringType">
             <option value="photoperiod">Photoperiod</option>
@@ -374,6 +387,11 @@
             <option value="seedling">Seedling</option>
             <option value="early-vegetative">Early vegetative</option>
             <option value="vegetative">Vegetative</option>
+            <option value="transition">Transition / flower set</option>
+            <option value="early-flower">Early flower / fruit set</option>
+            <option value="flower">Flower / fruit development</option>
+            <option value="hardening">Late development / harvest</option>
+            <option value="flush">Final phase / flush</option>
           </select>
         </label>
         <label>
@@ -395,7 +413,8 @@
           <small>Photoperiod plans only</small>
         </label>
       </div>
-      <div class="warning">Generated values are editable reconstruction defaults, not recovered cultivar-specific Mary recipes. Germination remains dark until you confirm that the seed has sprouted. A flowering-height trigger is checked only after Vegetative minimum duration; maximum duration remains the fallback.</div>
+      <div class="guide-callout" id="growPlantProfileSummary"><strong>Profile</strong><span>Conservative photoperiod cannabis starting plan based on the reconstructed Mary lifecycle.</span></div>
+      <div class="warning">Profiles are conservative starting points, not cultivar-specific guarantees. Confirm plant response and adjust the preview before saving. Germination remains dark until you confirm that the seed has sprouted. The cabinet does not measure pH or nutrient strength.</div>
       <div class="button-row button-row-three">
         <button class="button secondary" id="growPlanResetButton">Reset builder</button>
         <button class="button secondary" id="growPlanPreviewButton">Create plan preview</button>
@@ -443,6 +462,145 @@
       <ol id="activityList" class="activity-list">
         <li>Waiting for Mary.</li>
       </ol>
+    </section>
+  </main>
+
+  <main id="healthView" class="app-view health-view" role="tabpanel" aria-labelledby="healthTabButton" hidden>
+    <section class="health-hero panel">
+      <div>
+        <p class="eyebrow">Read-only system check</p>
+        <h2>See what is working and what needs attention</h2>
+        <p>This check does not turn on lights, fans, pumps, heating, or cooling. It reads the local controller and Mary's most recent live reports, then recommends the safest next step.</p>
+      </div>
+      <div class="health-overall" id="healthOverall" data-state="checking">
+        <span class="health-overall-dot" aria-hidden="true"></span>
+        <strong id="healthOverallTitle">Checking Mary</strong>
+        <span id="healthOverallCopy">No hardware commands are being sent.</span>
+      </div>
+    </section>
+
+    <section aria-labelledby="healthChecksHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Connection chain</p>
+          <h2 id="healthChecksHeading">System health</h2>
+        </div>
+        <button class="text-button" id="healthRefreshButton">Run check again</button>
+      </div>
+      <ol class="health-checks" id="healthChecks" aria-live="polite">
+        <li class="health-check" data-state="checking">
+          <span class="health-check-icon" aria-hidden="true"></span>
+          <div><strong>Starting check</strong><p>Reading the local Mary services.</p></div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="health-grid" aria-label="Recovery guidance">
+      <article class="panel health-action-card">
+        <p class="eyebrow">Recommended next step</p>
+        <h2 id="healthActionTitle">Wait for the check to finish</h2>
+        <p class="muted" id="healthActionCopy">The recommendation will adapt to the selected cabinet.</p>
+        <div class="button-row">
+          <button class="button primary" id="healthActionButton" type="button" hidden>Open setup</button>
+          <button class="button secondary" id="healthDashboardButton" type="button">Open dashboard</button>
+        </div>
+      </article>
+
+      <article class="panel support-summary-card">
+        <p class="eyebrow">Help without exposing credentials</p>
+        <h2>Support summary</h2>
+        <p class="muted">Copy this when asking someone for help. The cabinet's 24-character ID is masked, and Wi-Fi passwords and local-server credentials are never included.</p>
+        <pre id="healthSupportSummary">Run the health check to create a summary.</pre>
+        <button class="button secondary full-width" id="healthCopyButton" type="button" disabled>Copy support summary</button>
+      </article>
+    </section>
+
+    <section class="panel diagnostic-center" aria-labelledby="diagnosticHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Optional supervised testing</p>
+          <h2 id="diagnosticHeading">Test one hardware component</h2>
+        </div>
+        <span class="sensor-chip">StandBy only</span>
+      </div>
+      <p class="muted">Each test activates only the selected component for a short period and then sends an automatic stop or restoration command from the local controller. Stay at the cabinet for the entire test and turn off cabinet power if anything unexpected happens.</p>
+      <div class="diagnostic-layout">
+        <div>
+          <label class="field-label" for="diagnosticSelect">
+            Component
+            <select id="diagnosticSelect">
+              <option value="glass">Electrochromic glass - 7 seconds</option>
+              <option value="grow-light">Grow lights - 10% for 7 seconds</option>
+              <option value="air-pump">Air pump - Quiet for 8 seconds</option>
+              <option value="cooling">Cooling - 12 seconds</option>
+              <option value="heating">Heating - 12 seconds</option>
+              <option value="water-pump">Water-transfer pump - 3 seconds</option>
+            </select>
+          </label>
+          <p class="diagnostic-description" id="diagnosticDescription"></p>
+          <label class="setup-check">
+            <input id="diagnosticSupervision" type="checkbox">
+            <span>Mary is in StandBy, I am standing at the cabinet, and I can immediately turn off cabinet power if needed.</span>
+          </label>
+          <label class="setup-check" id="diagnosticDoorField" hidden>
+            <input id="diagnosticDoorClosed" type="checkbox">
+            <span>The cabinet door is closed for the grow-light test.</span>
+          </label>
+          <label class="setup-check" id="diagnosticWaterField" hidden>
+            <input id="diagnosticWaterPath" type="checkbox">
+            <span>The reservoir contains water, tubing and outlet are clear, and a receiving container is ready.</span>
+          </label>
+          <button class="button primary full-width" id="diagnosticStartButton" type="button" disabled>Start supervised test</button>
+        </div>
+        <div class="diagnostic-result" id="diagnosticResult" data-state="idle" aria-live="polite">
+          <strong id="diagnosticResultTitle">No test has run</strong>
+          <span id="diagnosticResultCopy">Select one component and complete the safety confirmation.</span>
+          <div class="diagnostic-observation" id="diagnosticObservation" hidden>
+            <p>What did you physically observe?</p>
+            <div class="button-row">
+              <button class="button secondary" id="diagnosticObservedButton" type="button">It worked</button>
+              <button class="button secondary" id="diagnosticNotObservedButton" type="button">No visible change</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="warning">The lower filter fans are monitoring-only. A manual fan test will not be offered until the correct factory command is verified.</div>
+    </section>
+
+    <section class="panel recovery-paths" aria-labelledby="recoveryPathsHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Common recovery paths</p>
+          <h2 id="recoveryPathsHeading">Match what you see</h2>
+        </div>
+      </div>
+      <div class="recovery-path-list">
+        <details>
+          <summary>Mary is offline or the top light remains red</summary>
+          <ol>
+            <li>Wait 2 to 5 minutes. Some early cabinets remain red for about 30 seconds before changing to final white.</li>
+            <li>Confirm this computer is connected to the normal home network and that Mary has normal cabinet power.</li>
+            <li>If red remains the final color, turn Mary off, wait 30 seconds, power it back on, and run this health check again.</li>
+            <li>If Mary still does not reconnect, open Set up a Mary and repeat the USB and 2.4 GHz Wi-Fi recovery.</li>
+          </ol>
+        </details>
+        <details>
+          <summary>Mary is blinking dark blue or shows a MARY-XXXXXX network</summary>
+          <p>Mary is waiting for Wi-Fi settings. Open Set up a Mary. The automated USB wizard can read this cabinet's own ID, install the local-server connection, and send a 2.4 GHz network.</p>
+        </details>
+        <details>
+          <summary>Mary is online but a control does not change the hardware</summary>
+          <p>Put Mary in StandBy for a supervised manual test, press the control once, wait several seconds, select Refresh now, and inspect Recent activity. A grow plan can reapply scheduled settings while Mary is Growing. Never repeatedly activate a pump, heater, or high-intensity light when the physical result is uncertain.</p>
+        </details>
+        <details>
+          <summary>Live readings are missing or look frozen</summary>
+          <p>Run the check again after 30 seconds. If Mary is online but telemetry remains unavailable, power-cycle the cabinet and wait 2 to 5 minutes. A connected cabinet with no live readings may need its controller connections or sensors inspected.</p>
+        </details>
+        <details>
+          <summary>Windows does not detect P1 over USB</summary>
+          <p>Use a data-capable Micro-USB cable, try another USB port, and connect only one cabinet. On an early one-button cabinet, the port faces upward beneath the top cover. The cover LED wires can remain connected if the cover is supported and the cable is kept clear of fan blades.</p>
+        </details>
+      </div>
     </section>
   </main>
 
@@ -500,7 +658,7 @@
             </label>
           </div>
           <div class="setup-instruction" id="setupLayoutInstruction">
-            Unplug cabinet power. Remove the four Phillips screws along the upper rear edge, lift off the top cover, and find the upward-facing Micro-USB port beneath the wire bundle. Keep the cable clear of all fan blades.
+            Unplug cabinet power. Remove the four Phillips screws along the upper rear edge, lift off the top cover, and find the upward-facing Micro-USB port beneath the wire bundle. The top-cover LED wires can stay connected; support the cover so no wires are pulled. Keep the cable clear of all fan blades.
           </div>
           <label class="setup-check">
             <input id="setupPhysicalSafety" type="checkbox">
@@ -591,7 +749,7 @@
         <div class="setup-step-content">
           <p class="eyebrow">Final connection check</p>
           <h2>Verify Mary is online</h2>
-          <p class="muted">Reconnect normal cabinet power if it is still unplugged, leave USB connected for now, and allow up to 90 seconds for Mary to join Wi-Fi and reach this computer.</p>
+          <p class="muted">Reconnect normal cabinet power if it is still unplugged, leave USB connected for now, and allow up to 90 seconds for Mary to join Wi-Fi and reach this computer. If the top light turns red during startup, wait 2 to 5 minutes before treating red as the final state; some cabinets sit on red for about 30 seconds before ending on white.</p>
           <div class="setup-result setup-result-large" id="setupVerifyResult" aria-live="polite">Waiting to begin verification.</div>
           <button class="button primary" id="setupVerifyButton">Claim and check connection</button>
           <button class="button secondary" id="setupOpenDashboardButton" hidden>Open Mary dashboard</button>
@@ -612,6 +770,7 @@
         <a href="#normal-grow">Start a grow</a>
         <a href="#choose-controls">Choose controls</a>
         <a href="#dashboard-guide">Dashboard sections</a>
+        <a href="#health-guide">Health &amp; recovery</a>
         <a href="#grow-plan-guide">Guided grow plan</a>
         <a href="#maintenance-guide">Maintenance</a>
         <a href="#faq-guide">Common questions</a>
@@ -627,11 +786,11 @@
       </div>
       <ol class="guide-steps panel">
         <li><strong>Open Set up a Mary.</strong><span>Select the one-button hidden-USB layout, the two-button layout, or Not sure. The directions adapt without changing the electronic process.</span></li>
-        <li><strong>Connect one cabinet over USB.</strong><span>On the early model, unplug cabinet power before removing the four-screw top cover. Windows can detect P1 from USB even though the cabinet’s lights remain off.</span></li>
+        <li><strong>Connect one cabinet over USB.</strong><span>On the early model, unplug cabinet power before removing the four-screw top cover. The top-cover LED wires do not need to be unplugged; support the cover so they are not strained. Windows can detect P1 from USB even though the cabinet’s lights remain off.</span></li>
         <li><strong>Detect Mary and read its ID.</strong><span>The wizard finds the COM connection automatically and reads that cabinet’s unique 24-character Particle ID. Do not copy an ID from another cabinet.</span></li>
         <li><strong>Install the local server connection.</strong><span>This replaces the discontinued cloud destination with this computer’s private Mary server. The necessary USB mode is requested electronically; a visible yellow cabinet light is not required.</span></li>
         <li><strong>Send 2.4 GHz Wi-Fi settings.</strong><span>The password is used only for the USB transfer and immediately deleted. Combined 2.4/5 GHz Wi-Fi is acceptable when the router allows older 2.4 GHz devices.</span></li>
-        <li><strong>Restore power and verify.</strong><span>The wizard enrolls Mary and checks for up to about 90 seconds. When Online appears, disconnect USB, safely replace any cover, and open the Dashboard.</span></li>
+        <li><strong>Restore power and verify.</strong><span>The wizard begins checking for Mary immediately. If the top light pauses on red, keep waiting 2 to 5 minutes before deciding red is the final state. When Online appears, disconnect USB, safely replace any cover, and open the Dashboard.</span></li>
       </ol>
       <div class="guide-callout">
         <strong>One cabinet at a time.</strong>
@@ -648,15 +807,15 @@
       </div>
       <ol class="guide-steps panel">
         <li><strong>Put Mary in StandBy.</strong><span>This is the safe state for setup, maintenance, and reviewing a new plan.</span></li>
-        <li><strong>Complete Guided grow setup.</strong><span>Select the plant type, starting material, starting phase, lights-on time, and optional flowering-height trigger.</span></li>
-        <li><strong>Select Create plan preview.</strong><span>Review every proposed phase. You can edit a phase or add and remove one-week extensions before saving.</span></li>
+        <li><strong>Complete Guided grow setup.</strong><span>Select the plant profile, starting material, starting phase, lights-on time, and any profile-specific options such as a flowering-height trigger.</span></li>
+        <li><strong>Select Create plan preview.</strong><span>Review every proposed phase. You can edit a phase or add and remove one-week extensions. If you change a builder choice afterward, create a new preview before saving.</span></li>
         <li><strong>Select Save grow plan to Mary.</strong><span>This replaces the previously saved schedule. Mary deliberately remains in StandBy.</span></li>
         <li><strong>Select Enter Growing.</strong><span>Wait for the Growing button to turn green. Mary will then run the saved phase schedule automatically.</span></li>
         <li><strong>Check Mary daily.</strong><span>Inspect the plant and reservoir, respond to reminders, and use the app to confirm temperature, humidity, and current phase.</span></li>
       </ol>
       <div class="guide-callout">
-        <strong>Green means confirmed.</strong>
-        <span>After you select an operating button, it first shows Requesting. It turns green only after Mary reports that state back to the app.</span>
+        <strong>Requesting, confirming, then green.</strong>
+        <span>Mary may physically respond within a few seconds while its telemetry is still catching up. Select a control once and wait: the app checks about every two seconds and turns it green after confirmation. A warning appears if no matching report arrives within 45 seconds.</span>
       </div>
     </section>
 
@@ -671,18 +830,18 @@
         <article class="guide-card recommended">
           <span class="guide-badge">Use for most grows</span>
           <h3>Guided grow setup</h3>
-          <p>Builds a complete multi-phase lifecycle from germination or seedling through flush. It automatically changes light duration, brightness, temperature, airflow, and root aeration as phases advance.</p>
+          <p>Uses a plant profile to build an appropriate multi-phase plan. It automatically changes light duration, brightness, temperature, airflow, and root aeration as phases advance.</p>
         </article>
         <article class="guide-card">
           <span class="guide-badge">Special purpose</span>
           <h3>Factory automation</h3>
-          <p>Creates one fixed repeating schedule. Use it for hardware testing, a mother plant kept in vegetative growth, herbs or greens, or another situation that should not progress through a full lifecycle.</p>
+          <p>Creates one fixed repeating schedule. Use it for a mother plant kept in vegetative growth or another situation that should stay at one unchanging set of targets. The Guided grow setup now has dedicated profiles for herbs, greens, strawberries, and compact fruiting plants.</p>
           <p class="guide-caution">Saving it replaces the complete multi-phase plan and leaves Mary in StandBy.</p>
         </article>
         <article class="guide-card">
           <span class="guide-badge">Temporary action</span>
           <h3>Manual control buttons</h3>
-          <p>Use these to test lights, climate, glass, or the air pump, or for a short maintenance task. While Growing, the active recipe may restore its scheduled setting on the next automation update.</p>
+          <p>Use these for a short maintenance action. For troubleshooting, the supervised component tests in Health &amp; recovery are safer because they run one component briefly and then restore or stop it. While Growing, the active recipe may restore its scheduled setting on the next automation update.</p>
         </article>
       </div>
     </section>
@@ -721,7 +880,7 @@
         </article>
         <article class="guide-card">
           <h3>Lower filter fans</h3>
-          <p>Airflow Low, Medium, and High controls the lower intake/exhaust fans behind the carbon filter. These labels are target levels, not exact RPM. Later flowering phases generally use more airflow for heat, humidity, and odor.</p>
+          <p>Grow-plan and factory-schedule airflow levels Low, Medium, and High set targets for the lower intake/exhaust fans behind the carbon filter. These labels are not exact RPM. There is no guessed manual fan button; direct fan testing and calibration stay locked until the factory command is verified.</p>
         </article>
         <article class="guide-card">
           <h3>Fan feedback</h3>
@@ -729,7 +888,7 @@
         </article>
         <article class="guide-card">
           <h3>Maintenance and water</h3>
-          <p>Tracks daily reservoir checks, a water-and-nutrient-solution change every seven days, root and tubing inspections, and monthly airflow-path cleaning. On a cabinet with verified water hardware, first use the 3-second diagnostic, then Start pump for a supervised transfer; it stops automatically after five minutes and can be stopped sooner with Pump off. This cabinet’s profile is currently disabled, so continue checking and transferring water manually.</p>
+          <p>Tracks daily reservoir checks, a water-and-nutrient-solution change every seven days, root and tubing inspections, and monthly airflow-path cleaning. Marking a task done records the date and schedules its next occurrence. On a cabinet with verified water hardware, first use the 3-second diagnostic, then Start pump for a supervised transfer; it stops automatically after five minutes and can be stopped sooner with Pump off.</p>
         </article>
         <article class="guide-card">
           <h3>Cabinet sensors</h3>
@@ -743,6 +902,49 @@
           <h3>Connection indicator</h3>
           <p>Online means this local controller can communicate with Mary through its device connection. It does not depend on the discontinued Mary login service. If it goes offline, restore the computer’s network connection and allow Mary time to reconnect.</p>
         </article>
+        <article class="guide-card">
+          <h3>Grow schedule</h3>
+          <p>This is the Factory automation editor. It saves one repeating day/night schedule and replaces any complete guided plan. Saving leaves Mary in StandBy; select Enter Growing separately when you are ready.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Accent color</h3>
+          <p>Changes Mary’s decorative status lighting. You can apply the color to all accent lights, the front light, or the top light. This does not change the plant’s grow-light spectrum or brightness.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="guide-section" id="health-guide" aria-labelledby="healthGuideHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Diagnosis before action</p>
+          <h2 id="healthGuideHeading">Use Health &amp; recovery</h2>
+        </div>
+      </div>
+      <div class="guide-grid">
+        <article class="guide-card">
+          <h3>Read-only health check</h3>
+          <p>Start here when Mary is offline, readings are missing, or a fan appears stopped. The check reads status without activating cabinet hardware and recommends the next recovery step.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Thirty-second fan confirmation</h3>
+          <p>If Mary requests lower-fan airflow but reports zero tachometer feedback, the app waits 30 seconds before showing a warning. This avoids treating a short transition as a failure.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Supervised component tests</h3>
+          <p>Put Mary in StandBy, remain at the cabinet, select one component, and complete the safety confirmation. The local controller runs a short test and restores or stops that component. Run only one test at a time and never leave the cabinet during it.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Record what you observed</h3>
+          <p>After a test, select <strong>It worked</strong> or <strong>No visible change</strong> based on what you physically saw or heard. This local observation helps distinguish a working output from a command that received no visible response.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Copy a support summary</h3>
+          <p>Run the health check, then copy its masked summary when asking for help. It includes connection, telemetry, grow-plan, hardware-profile, fan-feedback, and recent test information without exposing Wi-Fi passwords, server credentials, or the complete Particle ID.</p>
+        </article>
+        <article class="guide-card">
+          <h3>Lower fans remain monitoring-only</h3>
+          <p>The factory manual-control argument for the lower filter fans has not been verified, so the test center does not guess. Their target and tachometer feedback remain available in the read-only checks.</p>
+        </article>
       </div>
     </section>
 
@@ -750,13 +952,17 @@
       <div class="section-heading">
         <div>
           <p class="eyebrow">Guided grow setup</p>
-          <h2 id="growPlanGuideHeading">Understand the lifecycle plan</h2>
+          <h2 id="growPlanGuideHeading">Understand the Proposed Grow Plan</h2>
         </div>
       </div>
       <div class="guide-grid">
         <article class="guide-card guide-card-wide">
           <h3>The phases</h3>
-          <p>Germination, Seedling, Early vegetative, Vegetative, Transition, Early flower, Flower, Hardening, and Flush are separate automatic recipes. Each can have its own duration, light cycle and brightness, temperature, airflow, and aeration.</p>
+          <p>The selected plant profile chooses and renames the phases it needs. Each phase can have its own duration, light cycle and brightness, temperature, airflow, and aeration. You can review every value before saving.</p>
+        </article>
+        <article class="guide-card guide-card-wide">
+          <h3>Plant profiles</h3>
+          <p>Cannabis photoperiod, cannabis autoflower, leafy greens, culinary herbs, compact fruiting vegetables, strawberries, and a custom phased plan are available. These are conservative starting points, not cultivar-specific guarantees. For non-cannabis plants, consider mature height, pruning, support, and whether hand pollination may be needed inside the cabinet.</p>
         </article>
         <article class="guide-card">
           <h3>Starting material</h3>
@@ -767,12 +973,12 @@
           <p>You choose the daily time lights turn on. The app calculates lights-off from the phase’s required number of light hours. For example, an 18-hour phase starting at 6:00 AM ends at midnight.</p>
         </article>
         <article class="guide-card">
-          <h3>Photoperiod plants</h3>
-          <p>The plan moves to a shorter flowering light cycle—normally 12 hours on and 12 hours off—to trigger flowering. The uninterrupted dark period matters, so avoid opening the lit cabinet during scheduled darkness.</p>
+          <h3>Photoperiod cannabis</h3>
+          <p>The cannabis photoperiod plan moves to 12 hours on and 12 hours off to trigger flowering. The uninterrupted dark period matters, so avoid opening the lit cabinet during scheduled darkness.</p>
         </article>
         <article class="guide-card">
-          <h3>Autoflower plants</h3>
-          <p>Autoflowers flower by age rather than a shorter light cycle, so the flowering-height trigger is disabled and the plan keeps the appropriate autoflower schedule.</p>
+          <h3>Autoflower cannabis</h3>
+          <p>Autoflowers flower by age rather than a shorter light cycle, so the flowering-height trigger is disabled and the plan keeps an 18-hour day through flowering.</p>
         </article>
         <article class="guide-card">
           <h3>Height trigger</h3>
@@ -788,7 +994,7 @@
         </article>
         <article class="guide-card">
           <h3>Preview versus save</h3>
-          <p>A preview is a draft in the browser. Reset builder restores the original form and phase defaults and removes draft extensions, but does not alter Mary’s saved plan. Saving sends the entire lifecycle to Mary, replaces the previous schedule, and returns or leaves Mary in StandBy. Select Enter Growing only when you are ready to run it.</p>
+          <p>A preview is a validated draft in the browser. Changing a plant profile, starting choice, light time, or trigger invalidates the old preview, so select Create plan preview again. Reset builder restores the form and phase defaults and removes draft extensions, but does not alter Mary’s saved plan. Saving sends the entire plan to Mary, replaces the previous schedule, and returns or leaves Mary in StandBy.</p>
         </article>
       </div>
     </section>
@@ -807,6 +1013,10 @@
         <li><strong>Reconnect Mary and wait for Online.</strong><span>Confirm that the app is receiving current telemetry.</span></li>
         <li><strong>Select Enter Growing and wait for green.</strong><span>The saved plan resumes; you do not need to create or save the plan again.</span></li>
       </ol>
+      <div class="guide-callout">
+        <strong>How reminders behave.</strong>
+        <span>Due tasks remain listed until you mark them done. That completion date starts the next daily, seven-day, or monthly interval. Browser pop-ups require permission and can appear only while this dashboard is open; they are not a Windows background notification service.</span>
+      </div>
     </section>
 
     <section class="guide-section" id="faq-guide" aria-labelledby="faqGuideHeading">
@@ -843,7 +1053,23 @@
         </details>
         <details>
           <summary>What should I do if a command does not turn green?</summary>
-          <p>Wait a few seconds, check that the connection says Online, select Refresh now, and inspect Recent activity. Do not repeatedly press a water or climate control when you cannot verify the physical result.</p>
+          <p>Select it once and allow up to 45 seconds for confirmation. Check that the connection says Online, then select Refresh now and inspect Recent activity. If the hardware moved but the app timed out, the report may simply be late. Do not repeatedly press a water, climate, or high-intensity-light control when the physical result is uncertain.</p>
+        </details>
+        <details>
+          <summary>Why can the hardware change before the dashboard updates?</summary>
+          <p>Mary can execute a command within a few seconds but publish the matching telemetry later. The dashboard keeps the button in a confirming state and checks the faster sensor report until Mary confirms the requested setting or 45 seconds pass. This delay is normally the cabinet firmware’s reporting cycle, not the speed of the home network.</p>
+        </details>
+        <details>
+          <summary>How long should I wait before deciding the top light is red?</summary>
+          <p>Wait 2 to 5 minutes after power-up or Wi-Fi setup. Some early cabinets hold a red top light for about 30 seconds before the final state changes to white, so checking too quickly can give the wrong result.</p>
+        </details>
+        <details>
+          <summary>Will browser reminders appear if the Mary dashboard is closed?</summary>
+          <p>No. The browser must have notification permission and this dashboard must be open. When a task is due, the app can show a browser notification and keeps the task due until you mark it done.</p>
+        </details>
+        <details>
+          <summary>Why will the local Mary address not open after restarting Windows?</summary>
+          <p>The local Mary server must be running on this computer. Use the <strong>Start Mary</strong> desktop shortcut, wait for it to open the dashboard, and keep its server process running while you use Mary. You do not need to return to Codex just to start it.</p>
         </details>
       </div>
     </section>

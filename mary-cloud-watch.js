@@ -3,9 +3,8 @@
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { cloudDir } = require('./mary-paths');
 
-const root = __dirname;
-const cloudDir = path.join(root, 'local-cloud');
 const logPath = path.join(cloudDir, 'logs', 'cloud-watch.jsonl');
 const pidPath = path.join(cloudDir, 'cloud-watch.pid');
 const dbDir = path.join(cloudDir, 'data', 'db');
