@@ -27,6 +27,7 @@
 
   <nav class="app-tabs" aria-label="Application sections" role="tablist">
     <button class="app-tab is-active" id="dashboardTabButton" type="button" role="tab" aria-selected="true" aria-controls="dashboardView">Dashboard</button>
+    <button class="app-tab" id="setupTabButton" type="button" role="tab" aria-selected="false" aria-controls="setupView">Set up a Mary</button>
     <button class="app-tab" id="howToTabButton" type="button" role="tab" aria-selected="false" aria-controls="howToView">How to</button>
   </nav>
 
@@ -445,12 +446,169 @@
     </section>
   </main>
 
+  <main id="setupView" class="app-view setup-view" role="tabpanel" aria-labelledby="setupTabButton" hidden>
+    <section class="setup-hero panel">
+      <div>
+        <p class="eyebrow">Automated recovery</p>
+        <h2>Bring a Mary cabinet back online</h2>
+        <p>This wizard reads this cabinet’s own Particle ID, points it to the private server on this computer, sends your 2.4 GHz Wi-Fi settings, and verifies the connection. A visible yellow DFU light is not required.</p>
+      </div>
+      <div class="setup-overall-status" id="setupOverallStatus" data-state="checking">
+        <span class="setup-status-dot" aria-hidden="true"></span>
+        <strong id="setupOverallTitle">Checking this computer</strong>
+        <span id="setupOverallCopy">No cabinet changes are being made.</span>
+        <button class="text-button" id="setupAnotherButton" hidden>Set up another Mary</button>
+      </div>
+    </section>
+
+    <ol class="setup-progress" aria-label="Onboarding progress">
+      <li data-progress-step="1"><span>1</span>Cabinet</li>
+      <li data-progress-step="2"><span>2</span>USB</li>
+      <li data-progress-step="3"><span>3</span>Local server</li>
+      <li data-progress-step="4"><span>4</span>Wi-Fi</li>
+      <li data-progress-step="5"><span>5</span>Verify</li>
+    </ol>
+
+    <div class="setup-stack">
+      <section class="panel setup-step" id="setupCabinetStep" data-step-state="active">
+        <div class="setup-step-number">1</div>
+        <div class="setup-step-content">
+          <p class="eyebrow">Identify the hardware layout</p>
+          <h2>Which cabinet do you have?</h2>
+          <p class="muted">This changes only the physical directions. The wizard detects the electronics the same way for both versions.</p>
+          <div class="layout-options">
+            <label class="layout-option">
+              <input type="radio" name="maryLayout" value="early-hidden-usb" checked>
+              <span>
+                <strong>One outside button, hidden USB</strong>
+                <small>Early cabinet. The Micro-USB port faces upward under the removable top cover.</small>
+              </span>
+            </label>
+            <label class="layout-option">
+              <input type="radio" name="maryLayout" value="two-button">
+              <span>
+                <strong>Reset and Setup buttons</strong>
+                <small>PlantMonCTL v1.2 style board. Its edge-mounted USB may be accessible from outside.</small>
+              </span>
+            </label>
+            <label class="layout-option">
+              <input type="radio" name="maryLayout" value="unsure">
+              <span>
+                <strong>I’m not sure</strong>
+                <small>The wizard will still find a connected Particle P1 controller.</small>
+              </span>
+            </label>
+          </div>
+          <div class="setup-instruction" id="setupLayoutInstruction">
+            Unplug cabinet power. Remove the four Phillips screws along the upper rear edge, lift off the top cover, and find the upward-facing Micro-USB port beneath the wire bundle. Keep the cable clear of all fan blades.
+          </div>
+          <label class="setup-check">
+            <input id="setupPhysicalSafety" type="checkbox">
+            <span>I unplugged cabinet power before opening any panel, connected a data-capable Micro-USB cable, and kept it clear of the fans.</span>
+          </label>
+          <button class="button primary setup-next" id="setupCabinetContinueButton" disabled>Continue to USB detection</button>
+        </div>
+      </section>
+
+      <section class="panel setup-step" id="setupUsbStep" data-step-state="locked">
+        <div class="setup-step-number">2</div>
+        <div class="setup-step-content">
+          <p class="eyebrow">Automatic USB detection</p>
+          <h2>Find this cabinet’s Particle controller</h2>
+          <p class="muted">Connect the USB cable to this computer. On an early cabinet, Windows can detect “P1” even though the cabinet lights stay off. Do not look for a yellow cabinet light.</p>
+          <div class="setup-inline">
+            <label>
+              Detected USB connection
+              <select id="setupSerialPort">
+                <option value="">Select Detect Mary</option>
+              </select>
+            </label>
+            <button class="button secondary" id="setupDetectButton">Detect Mary</button>
+          </div>
+          <div class="setup-result" id="setupUsbResult" aria-live="polite">No USB scan has run yet.</div>
+          <button class="button primary" id="setupIdentifyButton" disabled>Read Mary’s device ID</button>
+        </div>
+      </section>
+
+      <section class="panel setup-step" id="setupTrustStep" data-step-state="locked">
+        <div class="setup-step-number">3</div>
+        <div class="setup-step-content">
+          <p class="eyebrow">Replace the discontinued cloud</p>
+          <h2>Install this computer’s local server key</h2>
+          <p class="muted">This one-time step changes only where this Mary controller connects. It does not replace the Mary firmware or erase its cabinet controls. The wizard asks the Particle board to enter the required USB mode electronically.</p>
+          <dl class="setup-facts">
+            <div><dt>Device ID</dt><dd id="setupDeviceId">Not read</dd></div>
+            <div><dt>Local endpoint</dt><dd id="setupLocalEndpoint">Checking</dd></div>
+          </dl>
+          <div class="warning">Connect only one Mary or Particle device. Keep USB connected. Do not disconnect power or USB while the key is being installed.</div>
+          <label class="setup-check">
+            <input id="setupTrustConfirmation" type="checkbox">
+            <span>I own or am authorized to recover this cabinet, and I want it to use this computer’s local Mary server.</span>
+          </label>
+          <button class="button primary" id="setupTrustButton" disabled>Install local server connection</button>
+          <button class="text-button setup-skip" id="setupTrustSkipButton">This Mary already connects to the local dashboard</button>
+        </div>
+      </section>
+
+      <section class="panel setup-step" id="setupWifiStep" data-step-state="locked">
+        <div class="setup-step-number">4</div>
+        <div class="setup-step-content">
+          <p class="eyebrow">Home network</p>
+          <h2>Send 2.4 GHz Wi-Fi settings</h2>
+          <p class="muted">The password is written to a temporary file only for the USB transfer and is deleted immediately. It is never stored in this app.</p>
+          <div class="setup-form-grid">
+            <label>
+              Wi-Fi network name
+              <input id="setupWifiNetwork" list="setupWifiNetworks" autocomplete="off" placeholder="Home Wi-Fi name">
+              <datalist id="setupWifiNetworks"></datalist>
+            </label>
+            <label>
+              Security
+              <select id="setupWifiSecurity">
+                <option value="WPA2_AES">WPA2 AES (recommended)</option>
+                <option value="WPA2_AES+TKIP">WPA2 AES + TKIP</option>
+                <option value="WPA2_TKIP">WPA2 TKIP</option>
+                <option value="WPA_AES">WPA AES</option>
+                <option value="WPA_TKIP">WPA TKIP</option>
+                <option value="NONE">Unsecured</option>
+              </select>
+            </label>
+            <label class="setup-password-field">
+              Wi-Fi password
+              <input id="setupWifiPassword" type="password" autocomplete="current-password">
+            </label>
+          </div>
+          <label class="setup-check">
+            <input id="setup24GhzConfirmation" type="checkbox">
+            <span>This network supports 2.4 GHz. A combined 2.4/5 GHz network is acceptable if the router allows older 2.4 GHz devices to join.</span>
+          </label>
+          <button class="button primary" id="setupWifiButton">Send Wi-Fi settings to Mary</button>
+        </div>
+      </section>
+
+      <section class="panel setup-step" id="setupVerifyStep" data-step-state="locked">
+        <div class="setup-step-number">5</div>
+        <div class="setup-step-content">
+          <p class="eyebrow">Final connection check</p>
+          <h2>Verify Mary is online</h2>
+          <p class="muted">Reconnect normal cabinet power if it is still unplugged, leave USB connected for now, and allow up to 90 seconds for Mary to join Wi-Fi and reach this computer.</p>
+          <div class="setup-result setup-result-large" id="setupVerifyResult" aria-live="polite">Waiting to begin verification.</div>
+          <button class="button primary" id="setupVerifyButton">Claim and check connection</button>
+          <button class="button secondary" id="setupOpenDashboardButton" hidden>Open Mary dashboard</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="setup-message" id="setupMessage" role="status" aria-live="polite"></div>
+  </main>
+
   <main id="howToView" class="app-view how-to-view" role="tabpanel" aria-labelledby="howToTabButton" hidden>
     <section class="how-hero panel">
       <p class="eyebrow">Mary user guide</p>
       <h2>How to operate your cabinet</h2>
       <p>This page explains what each part of the app does, when to use it, and which settings are only temporary manual controls. Reading this page does not change anything on Mary.</p>
       <nav class="guide-toc" aria-label="How-to topics">
+        <a href="#recovery-guide">Recover a cabinet</a>
         <a href="#normal-grow">Start a grow</a>
         <a href="#choose-controls">Choose controls</a>
         <a href="#dashboard-guide">Dashboard sections</a>
@@ -458,6 +616,27 @@
         <a href="#maintenance-guide">Maintenance</a>
         <a href="#faq-guide">Common questions</a>
       </nav>
+    </section>
+
+    <section class="guide-section" id="recovery-guide" aria-labelledby="recoveryGuideHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">One-time setup</p>
+          <h2 id="recoveryGuideHeading">Recover this or another Mary cabinet</h2>
+        </div>
+      </div>
+      <ol class="guide-steps panel">
+        <li><strong>Open Set up a Mary.</strong><span>Select the one-button hidden-USB layout, the two-button layout, or Not sure. The directions adapt without changing the electronic process.</span></li>
+        <li><strong>Connect one cabinet over USB.</strong><span>On the early model, unplug cabinet power before removing the four-screw top cover. Windows can detect P1 from USB even though the cabinet’s lights remain off.</span></li>
+        <li><strong>Detect Mary and read its ID.</strong><span>The wizard finds the COM connection automatically and reads that cabinet’s unique 24-character Particle ID. Do not copy an ID from another cabinet.</span></li>
+        <li><strong>Install the local server connection.</strong><span>This replaces the discontinued cloud destination with this computer’s private Mary server. The necessary USB mode is requested electronically; a visible yellow cabinet light is not required.</span></li>
+        <li><strong>Send 2.4 GHz Wi-Fi settings.</strong><span>The password is used only for the USB transfer and immediately deleted. Combined 2.4/5 GHz Wi-Fi is acceptable when the router allows older 2.4 GHz devices.</span></li>
+        <li><strong>Restore power and verify.</strong><span>The wizard enrolls Mary and checks for up to about 90 seconds. When Online appears, disconnect USB, safely replace any cover, and open the Dashboard.</span></li>
+      </ol>
+      <div class="guide-callout">
+        <strong>One cabinet at a time.</strong>
+        <span>Disconnect other Mary or Particle boards during the local server-key step so the wizard cannot update the wrong controller.</span>
+      </div>
     </section>
 
     <section class="guide-section" id="normal-grow" aria-labelledby="normalGrowHeading">

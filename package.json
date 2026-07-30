@@ -4,6 +4,7 @@
   "private": true,
   "description": "Local recovery and control tools for a Mary AG P1 controller",
   "scripts": {
+    "check": "node --check mary-onboarding.js && node --check mary-control.js && node --check control-ui/app.js",
     "cloud": "node mary-local-cloud.js",
     "cloud:start": "node mary-local-cloud-start.js",
     "cloud:export-key": "node mary-export-server-key.js",
@@ -16,7 +17,8 @@
     "recovery": "node mary-recovery.js"
   },
   "dependencies": {
-    "@brewskey/spark-server": "1.0.15"
+    "@brewskey/spark-server": "1.0.15",
+    "particle-cli": "3.49.2"
   },
   "overrides": {
     "@brewskey/spark-protocol": {
