@@ -2,9 +2,37 @@
 
 const elements = {
   dashboardTabButton: document.querySelector('#dashboardTabButton'),
+  setupTabButton: document.querySelector('#setupTabButton'),
   howToTabButton: document.querySelector('#howToTabButton'),
   dashboardView: document.querySelector('#dashboardView'),
+  setupView: document.querySelector('#setupView'),
   howToView: document.querySelector('#howToView'),
+  setupOverallStatus: document.querySelector('#setupOverallStatus'),
+  setupOverallTitle: document.querySelector('#setupOverallTitle'),
+  setupOverallCopy: document.querySelector('#setupOverallCopy'),
+  setupAnotherButton: document.querySelector('#setupAnotherButton'),
+  setupLayoutInstruction: document.querySelector('#setupLayoutInstruction'),
+  setupPhysicalSafety: document.querySelector('#setupPhysicalSafety'),
+  setupCabinetContinueButton: document.querySelector('#setupCabinetContinueButton'),
+  setupSerialPort: document.querySelector('#setupSerialPort'),
+  setupDetectButton: document.querySelector('#setupDetectButton'),
+  setupUsbResult: document.querySelector('#setupUsbResult'),
+  setupIdentifyButton: document.querySelector('#setupIdentifyButton'),
+  setupDeviceId: document.querySelector('#setupDeviceId'),
+  setupLocalEndpoint: document.querySelector('#setupLocalEndpoint'),
+  setupTrustConfirmation: document.querySelector('#setupTrustConfirmation'),
+  setupTrustButton: document.querySelector('#setupTrustButton'),
+  setupTrustSkipButton: document.querySelector('#setupTrustSkipButton'),
+  setupWifiNetwork: document.querySelector('#setupWifiNetwork'),
+  setupWifiNetworks: document.querySelector('#setupWifiNetworks'),
+  setupWifiSecurity: document.querySelector('#setupWifiSecurity'),
+  setupWifiPassword: document.querySelector('#setupWifiPassword'),
+  setup24GhzConfirmation: document.querySelector('#setup24GhzConfirmation'),
+  setupWifiButton: document.querySelector('#setupWifiButton'),
+  setupVerifyResult: document.querySelector('#setupVerifyResult'),
+  setupVerifyButton: document.querySelector('#setupVerifyButton'),
+  setupOpenDashboardButton: document.querySelector('#setupOpenDashboardButton'),
+  setupMessage: document.querySelector('#setupMessage'),
   deviceSelect: document.querySelector('#deviceSelect'),
   connection: document.querySelector('#connection'),
   connectionText: document.querySelector('#connectionText'),
@@ -108,25 +136,36 @@ let remindersEnabled =
 let activeDeviceId = localStorage.getItem('maryActiveDeviceId') || '';
 let activeWaterHardware = false;
 let currentGrowPlan = null;
+let onboardingStatus = null;
+let onboardingDeviceId = '';
+let onboardingVerificationTimer = null;
 
 function showAppView(viewName, savePreference = true) {
-  const showHowTo = viewName === 'how-to';
-  elements.dashboardView.hidden = showHowTo;
-  elements.howToView.hidden = !showHowTo;
-  elements.dashboardTabButton.classList.toggle('is-active', !showHowTo);
-  elements.howToTabButton.classList.toggle('is-active', showHowTo);
-  elements.dashboardTabButton.setAttribute('aria-selected', String(!showHowTo));
-  elements.howToTabButton.setAttribute('aria-selected', String(showHowTo));
-  elements.dashboardTabButton.tabIndex = showHowTo ? -1 : 0;
-  elements.howToTabButton.tabIndex = showHowTo ? 0 : -1;
-  if (savePreference) localStorage.setItem('maryActiveView', showHowTo ? 'how-to' : 'dashboard');
+  const validView = ['dashboard', 'setup', 'how-to'].includes(viewName)
+    ? viewName
+    : 'dashboard';
+  const views = [
+    { name: 'dashboard', button: elements.dashboardTabButton, panel: elements.dashboardView },
+    { name: 'setup', button: elements.setupTabButton, panel: elements.setupView },
+    { name: 'how-to', button: elements.howToTabButton, panel: elements.howToView }
+  ];
+  for (const view of views) {
+    const active = view.name === validView;
+    view.panel.hidden = !active;
+    view.button.classList.toggle('is-active', active);
+    view.button.setAttribute('aria-selected', String(active));
+    view.button.tabIndex = active ? 0 : -1;
+  }
+  if (savePreference) localStorage.setItem('maryActiveView', validView);
+  if (validView === 'setup') refreshOnboardingStatus();
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 elements.dashboardTabButton.addEventListener('click', () => showAppView('dashboard'));
+elements.setupTabButton.addEventListener('click', () => showAppView('setup'));
 elements.howToTabButton.addEventListener('click', () => showAppView('how-to'));
 
-[elements.dashboardTabButton, elements.howToTabButton].forEach((tab, index, tabs) => {
+[elements.dashboardTabButton, elements.setupTabButton, elements.howToTabButton].forEach((tab, index, tabs) => {
   tab.addEventListener('keydown', (event) => {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault();
@@ -136,6 +175,420 @@ elements.howToTabButton.addEventListener('click', () => showAppView('how-to'));
     nextTab.focus();
   });
 });
+
+const onboardingSteps = [
+  document.querySelector('#setupCabinetStep'),
+  document.querySelector('#setupUsbStep'),
+  document.querySelector('#setupTrustStep'),
+  document.querySelector('#setupWifiStep'),
+  document.querySelector('#setupVerifyStep')
+];
+
+function selectedMaryLayout() {
+  return document.querySelector('input[name="maryLayout"]:checked')?.value || 'unsure';
+}
+
+function showSetupMessage(message, state = '') {
+  elements.setupMessage.textContent = message;
+  elements.setupMessage.dataset.state = state;
+}
+
+function showSetupResult(element, message, state = '') {
+  element.textContent = message;
+  element.dataset.state = state;
+}
+
+function setOnboardingProgress(currentStep) {
+  onboardingSteps.forEach((step, index) => {
+    const stepNumber = index + 1;
+    const state =
+      currentStep > 5 || stepNumber < currentStep
+        ? 'complete'
+        : stepNumber === currentStep
+          ? 'active'
+          : 'locked';
+    step.dataset.stepState = state;
+    document.querySelector(`[data-progress-step="${stepNumber}"]`).dataset.state = state;
+  });
+}
+
+function updateLayoutInstruction() {
+  const layout = selectedMaryLayout();
+  if (layout === 'early-hidden-usb') {
+    elements.setupLayoutInstruction.textContent =
+      'Unplug cabinet power. Remove the four Phillips screws along the upper rear edge, lift off the top cover, and find the upward-facing Micro-USB port beneath the wire bundle. Keep the cable clear of all fan blades.';
+  } else if (layout === 'two-button') {
+    elements.setupLayoutInstruction.textContent =
+      'Unplug cabinet power and inspect the outside edge near the Reset and Setup buttons for the board’s edge-mounted Micro-USB port. Use the outside opening if it is accessible; do not remove a panel unless the enclosure blocks the port.';
+  } else {
+    elements.setupLayoutInstruction.textContent =
+      'Unplug cabinet power before opening anything. First inspect for an exterior Micro-USB opening. If none exists and the cabinet has one outside button, the port is likely under the four-screw top cover, facing upward beneath the wire bundle.';
+  }
+}
+
+function populateOnboardingStatus(data) {
+  onboardingStatus = data;
+  const record = data.record || {};
+  onboardingDeviceId = record.deviceId || data.device?.id || onboardingDeviceId;
+  elements.setupDeviceId.textContent = onboardingDeviceId || 'Not read';
+  elements.setupLocalEndpoint.textContent = data.localEndpoint || 'Not ready';
+
+  const currentPort = elements.setupSerialPort.value || record.serialPort || '';
+  elements.setupSerialPort.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = data.ports.length ? 'Select Mary’s USB connection' : 'No USB controller detected';
+  elements.setupSerialPort.append(placeholder);
+  for (const port of data.ports) {
+    const option = document.createElement('option');
+    option.value = port.path;
+    const identity =
+      port.friendlyName || port.manufacturer || (port.likelyParticle ? 'Particle controller' : 'Serial device');
+    option.textContent = `${port.path} — ${identity}${port.likelyParticle ? ' (likely Mary)' : ''}`;
+    elements.setupSerialPort.append(option);
+  }
+  const availablePorts = data.ports.map((port) => port.path);
+  const preferredPort =
+    availablePorts.includes(currentPort)
+      ? currentPort
+      : data.ports.find((port) => port.likelyParticle)?.path || '';
+  elements.setupSerialPort.value = preferredPort;
+  elements.setupIdentifyButton.disabled = !preferredPort;
+
+  elements.setupWifiNetworks.replaceChildren();
+  for (const network of data.networks) {
+    const option = document.createElement('option');
+    option.value = network;
+    elements.setupWifiNetworks.append(option);
+  }
+
+  if (!data.toolsReady || !data.localCloudReady) {
+    elements.setupAnotherButton.hidden = true;
+    elements.setupOverallStatus.dataset.state = 'error';
+    elements.setupOverallTitle.textContent = 'Setup tools are not ready';
+    elements.setupOverallCopy.textContent = data.toolsReady
+      ? 'The local server key is still starting. Wait a few seconds and detect again.'
+      : 'Install the bundled USB tools before onboarding another cabinet.';
+  } else if (data.device?.connected) {
+    elements.setupOverallStatus.dataset.state = 'complete';
+    elements.setupOverallTitle.textContent = `${data.device.name} is online`;
+    elements.setupOverallCopy.textContent = 'This cabinet is already connected to the local Mary server.';
+    showSetupResult(
+      elements.setupVerifyResult,
+      `${data.device.name} is online. Setup is complete and the dashboard can control it.`,
+      'success'
+    );
+    elements.setupOpenDashboardButton.hidden = false;
+    elements.setupAnotherButton.hidden = false;
+    elements.setupVerifyButton.disabled = true;
+    setOnboardingProgress(6);
+  } else {
+    elements.setupAnotherButton.hidden = true;
+    elements.setupOverallStatus.dataset.state = 'ready';
+    elements.setupOverallTitle.textContent = 'This computer is ready';
+    elements.setupOverallCopy.textContent = data.localEndpoint
+      ? `Local device endpoint: ${data.localEndpoint}`
+      : 'Connect Mary over USB to continue.';
+
+    const cabinetConfirmed =
+      localStorage.getItem('maryOnboardingCabinetConfirmed') === 'true';
+    const trustSkipped = localStorage.getItem('maryOnboardingTrustSkipped') === 'true';
+    if (record.wifiConfiguredAt) {
+      setOnboardingProgress(5);
+    } else if (record.trustedAt || trustSkipped) {
+      setOnboardingProgress(4);
+    } else if (record.deviceId) {
+      setOnboardingProgress(3);
+    } else if (cabinetConfirmed) {
+      setOnboardingProgress(2);
+    } else {
+      setOnboardingProgress(1);
+    }
+  }
+
+  if (record.deviceId) {
+    showSetupResult(
+      elements.setupUsbResult,
+      `Mary detected on ${record.serialPort || 'USB'}. Device ID: ${record.deviceId}`,
+      'success'
+    );
+  } else if (data.ports.length) {
+    showSetupResult(
+      elements.setupUsbResult,
+      `${data.ports.length} USB serial connection${data.ports.length === 1 ? '' : 's'} found. Select the Mary controller, then read its ID.`
+    );
+  }
+}
+
+async function refreshOnboardingStatus(showMessage = false) {
+  try {
+    const response = await fetch('/api/onboarding/status', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to check onboarding');
+    populateOnboardingStatus(data);
+    if (showMessage) {
+      showSetupMessage(
+        data.ports.length
+          ? 'USB scan complete. Select Mary’s connection and read its device ID.'
+          : 'No Mary USB controller was found. Check both ends of the data cable and select Detect Mary again.',
+        data.ports.length ? 'success' : 'error'
+      );
+    }
+    return data;
+  } catch (error) {
+    elements.setupOverallStatus.dataset.state = 'error';
+    elements.setupOverallTitle.textContent = 'Setup check failed';
+    elements.setupOverallCopy.textContent = error.message;
+    if (showMessage) showSetupMessage(error.message, 'error');
+    throw error;
+  }
+}
+
+async function onboardingPost(pathname, body, timeout = 110_000) {
+  const response = await fetch(pathname, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Mary-Control': 'local'
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout)
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Mary setup could not complete this step');
+  return data;
+}
+
+elements.setupPhysicalSafety.addEventListener('change', () => {
+  elements.setupCabinetContinueButton.disabled = !elements.setupPhysicalSafety.checked;
+});
+
+document.querySelectorAll('input[name="maryLayout"]').forEach((input) => {
+  input.addEventListener('change', updateLayoutInstruction);
+});
+
+elements.setupCabinetContinueButton.addEventListener('click', () => {
+  localStorage.setItem('maryOnboardingCabinetConfirmed', 'true');
+  localStorage.setItem('maryOnboardingLayout', selectedMaryLayout());
+  setOnboardingProgress(2);
+  elements.setupUsbStep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  refreshOnboardingStatus(true).catch(() => {});
+});
+
+elements.setupDetectButton.addEventListener('click', async () => {
+  elements.setupDetectButton.disabled = true;
+  showSetupMessage('Scanning Windows USB connections…');
+  try {
+    await refreshOnboardingStatus(true);
+  } finally {
+    elements.setupDetectButton.disabled = false;
+  }
+});
+
+elements.setupSerialPort.addEventListener('change', () => {
+  elements.setupIdentifyButton.disabled = !elements.setupSerialPort.value;
+});
+
+elements.setupIdentifyButton.addEventListener('click', async () => {
+  const serialPort = elements.setupSerialPort.value;
+  if (!serialPort) return;
+  elements.setupIdentifyButton.disabled = true;
+  showSetupMessage(
+    'Reading Mary’s identity. Its controller may enter dark-blue listening mode electronically; no yellow cabinet light is required.'
+  );
+  showSetupResult(elements.setupUsbResult, `Contacting Mary on ${serialPort}…`);
+  try {
+    const data = await onboardingPost('/api/onboarding/identify', {
+      serialPort,
+      layout: selectedMaryLayout()
+    }, 35_000);
+    onboardingDeviceId = data.deviceId;
+    elements.setupDeviceId.textContent = data.deviceId;
+    showSetupResult(
+      elements.setupUsbResult,
+      `Mary found. Its device ID is ${data.deviceId}.`,
+      'success'
+    );
+    showSetupMessage('Mary’s unique identity was read successfully.', 'success');
+    setOnboardingProgress(3);
+    elements.setupTrustStep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    showSetupResult(elements.setupUsbResult, error.message, 'error');
+    showSetupMessage(error.message, 'error');
+  } finally {
+    elements.setupIdentifyButton.disabled = false;
+  }
+});
+
+elements.setupTrustConfirmation.addEventListener('change', () => {
+  elements.setupTrustButton.disabled = !elements.setupTrustConfirmation.checked;
+});
+
+elements.setupTrustButton.addEventListener('click', async () => {
+  const serialPort = elements.setupSerialPort.value || onboardingStatus?.record?.serialPort;
+  elements.setupTrustButton.disabled = true;
+  showSetupMessage(
+    'Installing this computer’s server connection. This can take about one minute; keep the cable connected.'
+  );
+  try {
+    const data = await onboardingPost('/api/onboarding/trust', {
+      serialPort,
+      confirmed: elements.setupTrustConfirmation.checked
+    });
+    localStorage.removeItem('maryOnboardingTrustSkipped');
+    elements.setupLocalEndpoint.textContent = data.localEndpoint;
+    showSetupMessage(
+      'The local server connection was installed. If Windows briefly disconnects and reconnects P1, that is expected.',
+      'success'
+    );
+    setOnboardingProgress(4);
+    elements.setupWifiStep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    showSetupMessage(error.message, 'error');
+    elements.setupTrustButton.disabled = false;
+  }
+});
+
+elements.setupTrustSkipButton.addEventListener('click', () => {
+  localStorage.setItem('maryOnboardingTrustSkipped', 'true');
+  showSetupMessage(
+    'Server-key installation skipped. Use this only for a Mary that previously connected to this same local server.',
+    'success'
+  );
+  setOnboardingProgress(4);
+  elements.setupWifiStep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+elements.setupWifiSecurity.addEventListener('change', () => {
+  const unsecured = elements.setupWifiSecurity.value === 'NONE';
+  elements.setupWifiPassword.disabled = unsecured;
+  if (unsecured) elements.setupWifiPassword.value = '';
+});
+
+elements.setupWifiButton.addEventListener('click', async () => {
+  const serialPort = elements.setupSerialPort.value || onboardingStatus?.record?.serialPort;
+  elements.setupWifiButton.disabled = true;
+  showSetupMessage('Sending the Wi-Fi settings over USB. The password will be deleted immediately afterward.');
+  try {
+    await onboardingPost('/api/onboarding/wifi', {
+      serialPort,
+      network: elements.setupWifiNetwork.value,
+      security: elements.setupWifiSecurity.value,
+      password: elements.setupWifiPassword.value,
+      is24GhzConfirmed: elements.setup24GhzConfirmation.checked
+    }, 65_000);
+    elements.setupWifiPassword.value = '';
+    showSetupMessage(
+      'Wi-Fi settings were sent. Restore normal cabinet power if needed, then run the connection check.',
+      'success'
+    );
+    setOnboardingProgress(5);
+    elements.setupVerifyStep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    showSetupMessage(error.message, 'error');
+  } finally {
+    elements.setupWifiPassword.value = '';
+    elements.setupWifiButton.disabled = false;
+  }
+});
+
+function completeOnboarding(device) {
+  if (onboardingVerificationTimer) {
+    clearTimeout(onboardingVerificationTimer);
+    onboardingVerificationTimer = null;
+  }
+  setOnboardingProgress(6);
+  elements.setupOverallStatus.dataset.state = 'complete';
+  elements.setupOverallTitle.textContent = `${device.name || 'Mary'} is online`;
+  elements.setupOverallCopy.textContent = 'Onboarding is complete.';
+  showSetupResult(
+    elements.setupVerifyResult,
+    `${device.name || 'Mary'} is connected to the local server. You can disconnect USB, replace the top cover if removed, and use the dashboard.`,
+    'success'
+  );
+  elements.setupVerifyButton.disabled = true;
+  elements.setupOpenDashboardButton.hidden = false;
+  showSetupMessage('Mary onboarding completed successfully.', 'success');
+  loadDevices();
+}
+
+async function verifyOnboarding(attempt = 1) {
+  const maximumAttempts = 23;
+  elements.setupVerifyButton.disabled = true;
+  showSetupResult(
+    elements.setupVerifyResult,
+    `Checking for Mary on the local server… check ${attempt} of ${maximumAttempts}.`
+  );
+  try {
+    const data = await onboardingPost('/api/onboarding/claim', {
+      deviceId: onboardingDeviceId
+    }, 12_000);
+    if (data.connected) {
+      completeOnboarding(data.device);
+      return;
+    }
+    if (attempt >= maximumAttempts) {
+      showSetupResult(
+        elements.setupVerifyResult,
+        'Mary is enrolled but has not reached this computer. Confirm normal cabinet power is on, the PC is on the same home network, and the selected Wi-Fi supports 2.4 GHz; then check again.',
+        'error'
+      );
+      elements.setupVerifyButton.disabled = false;
+      showSetupMessage('Mary is not online yet. No settings were erased; you can retry the Wi-Fi or verification step.', 'error');
+      return;
+    }
+    onboardingVerificationTimer = setTimeout(() => verifyOnboarding(attempt + 1), 4000);
+  } catch (error) {
+    showSetupResult(elements.setupVerifyResult, error.message, 'error');
+    elements.setupVerifyButton.disabled = false;
+    showSetupMessage(error.message, 'error');
+  }
+}
+
+elements.setupVerifyButton.addEventListener('click', () => {
+  verifyOnboarding();
+});
+
+elements.setupOpenDashboardButton.addEventListener('click', () => {
+  showAppView('dashboard');
+});
+
+elements.setupAnotherButton.addEventListener('click', async () => {
+  elements.setupAnotherButton.disabled = true;
+  showSetupMessage('Preparing a fresh onboarding session…');
+  try {
+    await onboardingPost('/api/onboarding/reset', {});
+    localStorage.removeItem('maryOnboardingCabinetConfirmed');
+    localStorage.removeItem('maryOnboardingTrustSkipped');
+    onboardingDeviceId = '';
+    elements.setupPhysicalSafety.checked = false;
+    elements.setupCabinetContinueButton.disabled = true;
+    elements.setupTrustConfirmation.checked = false;
+    elements.setupTrustButton.disabled = true;
+    elements.setup24GhzConfirmation.checked = false;
+    elements.setupWifiNetwork.value = '';
+    elements.setupWifiPassword.value = '';
+    elements.setupOpenDashboardButton.hidden = true;
+    elements.setupVerifyButton.disabled = false;
+    showSetupResult(elements.setupUsbResult, 'No USB scan has run yet.');
+    showSetupResult(elements.setupVerifyResult, 'Waiting to begin verification.');
+    setOnboardingProgress(1);
+    await refreshOnboardingStatus();
+    showSetupMessage('Ready to set up another Mary.', 'success');
+    elements.setupCabinetStep.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    showSetupMessage(error.message, 'error');
+  } finally {
+    elements.setupAnotherButton.disabled = false;
+  }
+});
+
+const savedLayout = localStorage.getItem('maryOnboardingLayout');
+if (savedLayout) {
+  const layoutInput = document.querySelector(`input[name="maryLayout"][value="${savedLayout}"]`);
+  if (layoutInput) layoutInput.checked = true;
+}
+updateLayoutInstruction();
 
 const defaultMaintenanceTasks = [
   { id: 'reservoir', label: 'Check and refill reservoir', intervalDays: 1, initialDelayDays: 0 },
@@ -1554,7 +2007,7 @@ elements.profileSaveButton.addEventListener('click', async () => {
   }
 });
 
-showAppView(localStorage.getItem('maryActiveView') === 'how-to' ? 'how-to' : 'dashboard', false);
+showAppView(localStorage.getItem('maryActiveView') || 'dashboard', false);
 updateNotificationButton();
 updateScheduleTemperatureEquivalents();
 loadDevices();

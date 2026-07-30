@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { createOnboarding } = require('./mary-onboarding');
 
 const root = __dirname;
 const uiDir = path.join(root, 'control-ui');
@@ -1361,6 +1362,12 @@ function serveFile(response, filename) {
   response.end(body);
 }
 
+const onboarding = createOnboarding({
+  root,
+  cloudRequest,
+  ownedDevices
+});
+
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url, `http://${host}:${port}`);
@@ -1381,6 +1388,40 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/api/status') {
       const deviceID = url.searchParams.get('deviceId') || '';
       sendJson(response, 200, await serializeDeviceIo(() => currentStatus(deviceID)));
+      return;
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/onboarding/status') {
+      sendJson(response, 200, await onboarding.status());
+      return;
+    }
+
+    if (
+      request.method === 'POST' &&
+      [
+        '/api/onboarding/identify',
+        '/api/onboarding/trust',
+        '/api/onboarding/wifi',
+        '/api/onboarding/claim',
+        '/api/onboarding/reset'
+      ].includes(url.pathname)
+    ) {
+      if (request.headers['x-mary-control'] !== 'local') {
+        sendJson(response, 403, { error: 'Missing local-control header' });
+        return;
+      }
+      const input = await readJsonBody(request);
+      if (url.pathname === '/api/onboarding/identify') {
+        sendJson(response, 200, await onboarding.identify(input));
+      } else if (url.pathname === '/api/onboarding/trust') {
+        sendJson(response, 200, await onboarding.trustLocalServer(input));
+      } else if (url.pathname === '/api/onboarding/wifi') {
+        sendJson(response, 200, await onboarding.configureWifi(input));
+      } else if (url.pathname === '/api/onboarding/reset') {
+        sendJson(response, 200, onboarding.reset());
+      } else {
+        sendJson(response, 200, await onboarding.claim(input));
+      }
       return;
     }
 
