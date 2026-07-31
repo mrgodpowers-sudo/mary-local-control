@@ -82,6 +82,10 @@ const elements = {
   airOffButton: document.querySelector('#airOffButton'),
   airOnButton: document.querySelector('#airOnButton'),
   statusCopy: document.querySelector('#statusCopy'),
+  automationAuthority: document.querySelector('#automationAuthority'),
+  automationAuthorityState: document.querySelector('#automationAuthorityState'),
+  automationAuthorityTitle: document.querySelector('#automationAuthorityTitle'),
+  automationAuthorityCopy: document.querySelector('#automationAuthorityCopy'),
   updatedAt: document.querySelector('#updatedAt'),
   ambientTemp: document.querySelector('#ambientTemp'),
   humidity: document.querySelector('#humidity'),
@@ -2275,11 +2279,114 @@ function growDraftStorageKey() {
   return `maryGrowDraft:${activeDeviceId || 'default'}`;
 }
 
+function appliedTime(value) {
+  const timestamp = Date.parse(value || '');
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
+function activeRecipeAuthority(data = latestStatusData) {
+  const growPlan = data?.growPlan || null;
+  const schedule = data?.automation || null;
+  const growPlanTime = appliedTime(growPlan?.appliedAt);
+  const scheduleTime = appliedTime(schedule?.appliedAt);
+  if (!growPlanTime && !scheduleTime) return { type: null, appliedAt: null, value: null };
+  if (growPlanTime >= scheduleTime) {
+    return { type: 'grow-plan', appliedAt: growPlan.appliedAt, value: growPlan };
+  }
+  return { type: 'factory-schedule', appliedAt: schedule.appliedAt, value: schedule };
+}
+
+function formatSavedTime(value) {
+  const timestamp = appliedTime(value);
+  return timestamp ? new Date(timestamp).toLocaleString() : 'an unknown time';
+}
+
+function updateGrowPlanSavePresentation() {
+  const authority = activeRecipeAuthority();
+  const draftSavedAt = appliedTime(currentGrowPlan?.appliedAt);
+  const savedPlanMatchesDraft =
+    Boolean(draftSavedAt) &&
+    (!latestStatusData ||
+      (authority.type === 'grow-plan' && draftSavedAt === appliedTime(authority.appliedAt)));
+  const hasUploadedRecipe = Boolean(authority.type);
+
+  elements.growPlanApplyButton.classList.toggle('mode-active', savedPlanMatchesDraft);
+  if (savedPlanMatchesDraft) {
+    elements.growPlanApplyButton.textContent = 'Grow plan saved to Mary ✓';
+    elements.growPlanState.textContent = 'Saved to Mary';
+  } else if (currentGrowPlan) {
+    elements.growPlanApplyButton.textContent = hasUploadedRecipe
+      ? 'Save replacement plan to Mary'
+      : 'Save grow plan to Mary';
+    elements.growPlanState.textContent = 'Preview only';
+  } else {
+    elements.growPlanApplyButton.textContent = 'Save grow plan to Mary';
+    elements.growPlanState.textContent = 'Create preview';
+  }
+
+  elements.growPlanApplyButton.disabled =
+    elements.connection.dataset.state !== 'online' || !currentGrowPlan;
+}
+
+function renderAutomationAuthority(data) {
+  const authority = activeRecipeAuthority(data);
+  const mode = String(data?.sensor?.mode || '');
+  const isGrowing = mode.toLowerCase() === 'growing';
+
+  if (!data?.configured) {
+    elements.automationAuthority.dataset.state = 'none';
+    elements.automationAuthorityState.textContent = 'Setup required';
+    elements.automationAuthorityTitle.textContent = 'No Mary cabinet is assigned';
+    elements.automationAuthorityCopy.textContent =
+      'Complete Set up a Mary before saving or running a grow plan.';
+    updateGrowPlanSavePresentation();
+    return;
+  }
+
+  if (!authority.type) {
+    elements.automationAuthority.dataset.state = 'none';
+    elements.automationAuthorityState.textContent = 'No saved plan';
+    elements.automationAuthorityTitle.textContent = 'Mary is not following a grow plan';
+    elements.automationAuthorityCopy.textContent =
+      'Manual controls are available. Create, preview, and save a grow plan before selecting Enter Growing.';
+    updateGrowPlanSavePresentation();
+    return;
+  }
+
+  const recipeLabel =
+    authority.type === 'grow-plan' ? 'grow plan' : 'factory schedule';
+  const savedAt = formatSavedTime(authority.appliedAt);
+  if (!data.connected) {
+    elements.automationAuthority.dataset.state = 'saved';
+    elements.automationAuthorityState.textContent = `${recipeLabel} saved`;
+    elements.automationAuthorityTitle.textContent = `Saved ${recipeLabel} · Mary offline`;
+    elements.automationAuthorityCopy.textContent =
+      `The ${recipeLabel} was saved ${savedAt}. Its current running state cannot be confirmed until Mary reconnects.`;
+  } else if (isGrowing) {
+    elements.automationAuthority.dataset.state = 'active';
+    elements.automationAuthorityState.textContent = `${recipeLabel} active`;
+    elements.automationAuthorityTitle.textContent =
+      authority.type === 'grow-plan'
+        ? 'Mary is following the saved grow plan'
+        : 'Mary is following the saved factory schedule';
+    elements.automationAuthorityCopy.textContent =
+      `Saved ${savedAt}. Mary’s phase automation is controlling its scheduled hardware settings, so it may restore a manual change on the next automation update.`;
+  } else {
+    elements.automationAuthority.dataset.state = 'saved';
+    elements.automationAuthorityState.textContent = `${recipeLabel} paused`;
+    elements.automationAuthorityTitle.textContent =
+      authority.type === 'grow-plan'
+        ? 'Grow plan saved to Mary — paused'
+        : 'Factory schedule saved to Mary — paused';
+    elements.automationAuthorityCopy.textContent =
+      `The ${recipeLabel} remains saved, but it is not running while Mary is in ${mode || 'the current mode'}. Select Enter Growing when you are ready to start or resume it.`;
+  }
+  updateGrowPlanSavePresentation();
+}
+
 function renderGrowPlan(plan) {
   currentGrowPlan = plan;
-  elements.growPlanState.textContent = plan.appliedAt ? 'Saved to Mary' : 'Preview only';
-  elements.growPlanApplyButton.disabled =
-    elements.connection.dataset.state !== 'online';
+  updateGrowPlanSavePresentation();
   const originLabel =
     plan.origin === 'clone'
       ? 'Clone'
@@ -2471,7 +2578,7 @@ function setConnection(state, text) {
     button.disabled = disabled || button.classList.contains('disabled');
   });
   elements.scheduleApplyButton.disabled = disabled;
-  elements.growPlanApplyButton.disabled = disabled || !currentGrowPlan;
+  updateGrowPlanSavePresentation();
   updateAccentEffectControls();
   updateDiagnosticForm();
 }
@@ -2593,9 +2700,17 @@ function pendingControl(body) {
 
 function commandConfirmation(body) {
   if (body.command === 'systemMode') {
+    const lightFields = ['fBTw', 'mBTw', 'rBTw', 'fBTc', 'mBTc', 'rBTc'];
     return {
-      label: `${body.mode} mode`,
-      matches: (sensor) => String(sensor.mode || '') === String(body.mode)
+      label:
+        body.mode === 'StandBy'
+          ? 'StandBy mode with grow lights off'
+          : `${body.mode} mode`,
+      matches: (sensor) => {
+        const modeMatches = String(sensor.mode || '') === String(body.mode);
+        if (!modeMatches || body.mode !== 'StandBy') return modeMatches;
+        return lightFields.every((field) => Number(sensor[field]) === 0);
+      }
     };
   }
   if (body.command === 'climate') {
@@ -2710,6 +2825,7 @@ function renderStatus(data) {
   }
   activeWaterHardware = Boolean(data.profile?.waterHardwareEnabled);
   elements.waterHardwareToggle.checked = activeWaterHardware;
+  renderAutomationAuthority(data);
 
   if (!data.configured) {
     setConnection('offline', 'Not configured');
@@ -2739,9 +2855,18 @@ function renderStatus(data) {
   elements.growingButton.title = data.growingReady
     ? 'Enter the loaded grow schedule'
     : 'Save a valid grow schedule or grow plan first';
-  elements.statusCopy.textContent = data.growingReady
-    ? 'Factory firmware and cabinet telemetry are available locally.'
-    : 'Mary has no valid grow phase loaded. Save a schedule or grow plan before entering Growing.';
+  const authority = activeRecipeAuthority(data);
+  if (String(sensor.mode || '').toLowerCase() === 'growing' && authority.type === 'grow-plan') {
+    elements.statusCopy.textContent =
+      'Mary is actively following the saved grow plan. Scheduled settings can override manual control changes.';
+  } else if (authority.type === 'grow-plan') {
+    elements.statusCopy.textContent =
+      'A grow plan is saved, but it is paused until you select Enter Growing.';
+  } else {
+    elements.statusCopy.textContent = data.growingReady
+      ? 'Factory firmware and cabinet telemetry are available locally.'
+      : 'Mary has no valid grow phase loaded. Save a schedule or grow plan before entering Growing.';
+  }
   elements.updatedAt.textContent = `Updated ${new Date().toLocaleTimeString()}`;
   elements.ambientTemp.textContent = temperaturePair(sensor.aTemp, false);
   elements.humidity.textContent = number(sensor.aRH, '', 0);
@@ -2784,7 +2909,11 @@ function renderStatus(data) {
   const acMode = Number(sensor.ActAcStat ?? sensor.AcStat);
   elements.acState.textContent = acMode === 1 ? 'Cooling' : acMode === 2 ? 'Heating' : 'Off';
   const automation = data.automation || {};
-  elements.scheduleState.textContent = automation.appliedAt ? 'Saved to Mary' : 'Not saved';
+  elements.scheduleState.textContent = automation.appliedAt
+    ? authority.type === 'factory-schedule'
+      ? 'Saved to Mary'
+      : 'Replaced by grow plan'
+    : 'Not saved';
   maybeNotifyWater(water);
   elements.pcbTemp.textContent = temperaturePair(sensor.pcbTemp, false);
   elements.climateState.textContent = Number(sensor.climateStat) ? 'Climate active' : 'Climate idle';
@@ -2990,14 +3119,24 @@ async function applyCompleteGrowPlan() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Unable to save the grow plan');
     localStorage.setItem(growDraftStorageKey(), JSON.stringify(data.plan));
+    if (latestStatusData) {
+      latestStatusData = {
+        ...latestStatusData,
+        growPlan: data.plan,
+        sensor: {
+          ...(latestStatusData.sensor || {}),
+          mode: 'StandBy'
+        }
+      };
+      renderAutomationAuthority(latestStatusData);
+    }
     renderGrowPlan(data.plan);
     showToast(data.message);
     await refreshStatus();
   } catch (error) {
     showToast(error.message, true);
   } finally {
-    elements.growPlanApplyButton.disabled =
-      elements.connection.dataset.state !== 'online' || !currentGrowPlan;
+    updateGrowPlanSavePresentation();
   }
 }
 
@@ -3359,8 +3498,7 @@ function invalidateGrowPlanPreview() {
   if (!currentGrowPlan) return;
   currentGrowPlan = null;
   elements.growPlanOutput.hidden = true;
-  elements.growPlanState.textContent = 'Create preview';
-  elements.growPlanApplyButton.disabled = true;
+  updateGrowPlanSavePresentation();
 }
 
 function applyPlantProfileDefaults() {
@@ -3455,13 +3593,13 @@ function resetGrowPlanBuilder() {
   });
   localStorage.setItem(growDraftStorageKey(), JSON.stringify(resetPlan));
   renderGrowPlan(resetPlan);
-  showToast('Grow-plan builder reset to defaults; Mary’s saved plan was not changed');
+  showToast('Builder draft reset; Mary’s saved plan is still unchanged');
 }
 
 elements.growPlanResetButton.addEventListener('click', () => {
   confirmAction(
     'Reset the grow-plan builder?',
-    'This restores the original form and phase defaults and removes draft extensions. It does not change the grow plan already saved on Mary.',
+    'This resets only the editor draft and removes its extensions. It does not pause, stop, or erase the grow plan already saved on Mary. Use StandBy to pause that plan, or save a new preview to replace it.',
     resetGrowPlanBuilder
   );
 });
@@ -3520,7 +3658,7 @@ elements.growPlanApplyButton.addEventListener('click', () => {
       : '';
   confirmAction(
     'Save the grow plan to Mary?',
-    `This will replace Mary’s current factory phase data with ${currentGrowPlan.phases.length} locally reconstructed phases. Mary will remain in StandBy with grow lights off.${germinationCopy}`,
+    `This automatically puts Mary in StandBy, turns the grow lights off, and replaces the currently uploaded plan or factory schedule with ${currentGrowPlan.phases.length} phases. You do not need to select StandBy first. After saving, select Enter Growing when you are ready to run the replacement.${germinationCopy}`,
     applyCompleteGrowPlan
   );
 });

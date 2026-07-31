@@ -5,7 +5,7 @@
   #error OutputDir must be supplied by build-installer.ps1
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.3.1"
+  #define AppVersion "0.3.3"
 #endif
 
 #define AppName "Mary Local Control"
@@ -66,6 +66,7 @@ Source: "{#SourceRoot}\mary-usb-wifi.js"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceRoot}\package.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceRoot}\package-lock.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceRoot}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceRoot}\start-mary.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceRoot}\stop-mary.ps1"; DestDir: "{app}"; Flags: ignoreversion
 

@@ -141,6 +141,34 @@ grow-plan metadata, logs, and other mutable data live separately under
 `%LOCALAPPDATA%\Mary Local Control`, so upgrades and normal uninstall/reinstall
 operations do not overwrite them.
 
+### Current community installer
+
+The current source and installer version is **0.3.3**:
+
+```text
+Mary-Local-Control-Setup-0.3.3.exe
+```
+
+Verify a downloaded copy in PowerShell:
+
+```powershell
+(Get-FileHash .\Mary-Local-Control-Setup-0.3.3.exe -Algorithm SHA256).Hash
+```
+
+Compare the result with the published value in
+[`installer/CHECKSUMS.txt`](installer/CHECKSUMS.txt).
+
+This community installer is currently unsigned, so Windows SmartScreen may
+identify it as an unrecognized app. Confirm that the hash matches before
+running it. The installer binary is intentionally excluded from Git and may be
+shared separately from a trusted download location.
+
+## Licensing and third-party software
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the direct runtime
+dependencies and their licenses. The installer retains the license files
+provided by bundled dependencies.
+
 ## Local data and privacy
 
 Runtime databases, credentials, cryptographic keys, logs, extracted official
