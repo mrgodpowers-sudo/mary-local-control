@@ -7,6 +7,60 @@ This project restores local access to supported cabinet telemetry, hardware
 controls, grow schedules, multi-phase grow plans, maintenance reminders, and a
 browser-based dashboard at `http://127.0.0.1:3180/`.
 
+## How to install (Windows)
+
+You do not need Git, Node.js, or programming experience to use the Windows
+installer.
+
+1. Open the [latest Mary Local Control release](https://github.com/mrgodpowers-sudo/mary-local-control/releases/latest).
+2. Under **Assets**, download `Mary-Local-Control-Setup-0.3.3.exe`. Do not
+   download the **Source code** ZIP files unless you intend to work on the
+   software.
+3. Optionally download `CHECKSUMS.txt` from the same release. It lets you verify
+   that the installer was not changed or damaged after it was published.
+4. Double-click the downloaded installer and follow the setup wizard.
+5. When setup finishes, open the **Start Mary** shortcut on the Windows desktop.
+   The dashboard should open at `http://127.0.0.1:3180/`.
+6. If this is the first installation on that computer, select **Set up a Mary**
+   and follow the on-screen cabinet onboarding instructions.
+
+### Important unsigned-installer warning
+
+This installer is **not digitally code-signed**. Windows SmartScreen may say
+**Windows protected your PC** or identify the publisher as **Unknown
+publisher**. Microsoft Defender or another antivirus program may also flag,
+block, or quarantine the file because it is a new, uncommon, unsigned program.
+That warning can occur even when the installer has not been altered, but it
+should not be ignored blindly.
+
+Before allowing the installer to run:
+
+1. Download it only from this repository's
+   [GitHub Releases page](https://github.com/mrgodpowers-sudo/mary-local-control/releases).
+2. Right-click the downloaded file, select **Scan with Microsoft Defender** (or
+   scan it with your installed antivirus), and review the result.
+3. Verify its SHA-256 checksum in PowerShell:
+
+   ```powershell
+   (Get-FileHash .\Mary-Local-Control-Setup-0.3.3.exe -Algorithm SHA256).Hash
+   ```
+
+   For version 0.3.3, the result must be:
+
+   ```text
+   71270508B4FF066B28140833846DCBE8367D58AB7A39AEB20D8B2E489629BB6C
+   ```
+
+   It must also match the release's `CHECKSUMS.txt`. If it does not match, do
+   not run the file.
+
+After those checks, if SmartScreen still displays **Windows protected your
+PC**, select **More info**, confirm that the app name is
+`Mary-Local-Control-Setup-0.3.3.exe`, and select **Run anyway**. Do not disable
+your antivirus globally. If your antivirus reports a specific confirmed
+threat rather than only an unsigned, unknown, or low-reputation application,
+stop and report the exact detection before making an exception.
+
 ## Current capabilities
 
 - Local Particle-compatible cloud and device API
@@ -160,8 +214,9 @@ Compare the result with the published value in
 
 This community installer is currently unsigned, so Windows SmartScreen may
 identify it as an unrecognized app. Confirm that the hash matches before
-running it. The installer binary is intentionally excluded from Git and may be
-shared separately from a trusted download location.
+running it. The installer binary is excluded from the Git source history and
+published as a downloadable asset on the
+[GitHub Releases page](https://github.com/mrgodpowers-sudo/mary-local-control/releases).
 
 ## Licensing and third-party software
 
