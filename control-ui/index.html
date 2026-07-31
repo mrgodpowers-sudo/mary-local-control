@@ -44,6 +44,15 @@
       </div>
     </section>
 
+    <section class="automation-authority panel" id="automationAuthority" data-state="none" aria-live="polite">
+      <div>
+        <p class="eyebrow">Automatic control</p>
+        <h2 id="automationAuthorityTitle">Checking Mary’s saved grow plan</h2>
+        <p class="muted" id="automationAuthorityCopy">Reading the plan and operating mode from the local controller.</p>
+      </div>
+      <span class="sensor-chip" id="automationAuthorityState">Checking</span>
+    </section>
+
     <section aria-labelledby="environmentHeading">
       <div class="section-heading">
         <div>
@@ -85,7 +94,7 @@
           </div>
           <span class="sensor-chip" id="climateState">Climate —</span>
         </div>
-        <p class="muted">StandBy is the safe idle state. Growing enables the cabinet’s normal automation.</p>
+        <p class="muted">StandBy pauses grow automation and explicitly turns the grow lights off. Growing enables the cabinet’s saved automation.</p>
         <div class="button-row">
           <button class="button secondary" id="standbyButton" data-command="standby" aria-pressed="false">StandBy</button>
           <button class="button secondary" id="growingButton" data-command="growing" aria-pressed="false">Enter Growing</button>
@@ -454,6 +463,7 @@
         <button class="button secondary" id="growPlanPreviewButton">Create plan preview</button>
         <button class="button primary" id="growPlanApplyButton" disabled>Save grow plan to Mary</button>
       </div>
+      <p class="microcopy builder-reset-note"><strong>Reset builder changes only this draft.</strong> It does not stop or erase the plan already saved on Mary. Select StandBy to pause the saved plan, or preview and save a new plan to replace it.</p>
       <div class="grow-plan-output" id="growPlanOutput" hidden>
         <div class="card-heading">
           <div>
@@ -461,7 +471,7 @@
             <h3 id="growPlanSummary">Grow plan</h3>
           </div>
         </div>
-        <p class="microcopy lifecycle-help">Each row is one automatic grow phase. The duration is its earliest and latest transition time. Review the settings, extend or remove added weeks as needed, then use “Save grow plan to Mary” above to apply the preview.</p>
+        <p class="microcopy lifecycle-help">Each row is one automatic grow phase. The duration is its earliest and latest transition time. Review the settings, extend or remove added weeks as needed, then use the save button above. Saving automatically puts Mary in StandBy, turns the grow lights off, and replaces the previously uploaded grow plan or factory schedule.</p>
         <ol class="phase-list" id="growPlanList"></ol>
       </div>
     </section>
@@ -872,10 +882,10 @@
         </div>
       </div>
       <ol class="guide-steps panel">
-        <li><strong>Put Mary in StandBy.</strong><span>This is the safe state for setup, maintenance, and reviewing a new plan.</span></li>
+        <li><strong>Use StandBy while preparing the cabinet.</strong><span>This is the safe state for setup and maintenance. It is recommended, but the Save grow plan action will also put Mary in StandBy automatically.</span></li>
         <li><strong>Complete Guided grow setup.</strong><span>Select the plant profile, starting material, starting phase, lights-on time, and any profile-specific options such as a flowering-height trigger.</span></li>
         <li><strong>Select Create plan preview.</strong><span>Review every proposed phase. You can edit a phase or add and remove one-week extensions. If you change a builder choice afterward, create a new preview before saving.</span></li>
-        <li><strong>Select Save grow plan to Mary.</strong><span>This replaces the previously saved schedule. Mary deliberately remains in StandBy.</span></li>
+        <li><strong>Select Save grow plan to Mary.</strong><span>This automatically puts Mary in StandBy, turns the grow lights off, and replaces the previously uploaded grow plan or factory schedule.</span></li>
         <li><strong>Select Enter Growing.</strong><span>Wait for the Growing button to turn green. Mary will then run the saved phase schedule automatically.</span></li>
         <li><strong>Check Mary daily.</strong><span>Inspect the plant and reservoir, respond to reminders, and use the app to confirm temperature, humidity, and current phase.</span></li>
       </ol>
@@ -926,7 +936,7 @@
         </article>
         <article class="guide-card">
           <h3>Operating mode</h3>
-          <p><strong>StandBy</strong> pauses grow automation and is best for setup or maintenance. <strong>Growing</strong> runs the saved recipe. Use StandBy before changing water, then Enter Growing afterward to resume the current plan.</p>
+          <p><strong>StandBy</strong> pauses grow automation, explicitly turns the grow lights off, and is best for setup or maintenance. The button turns green only after Mary reports both StandBy mode and dark grow-light channels. <strong>Growing</strong> runs the saved recipe. Use StandBy before changing water, then Enter Growing afterward to resume the current plan.</p>
         </article>
         <article class="guide-card">
           <h3>Climate exchange</h3>
@@ -1064,7 +1074,7 @@
         </article>
         <article class="guide-card">
           <h3>Preview versus save</h3>
-          <p>A preview is a validated draft in the browser. Changing a plant profile, starting choice, light time, or trigger invalidates the old preview, so select Create plan preview again. Reset builder restores the form and phase defaults and removes draft extensions, but does not alter Mary’s saved plan. Saving sends the entire plan to Mary, replaces the previous schedule, and returns or leaves Mary in StandBy.</p>
+          <p>A preview is a validated draft in the browser. Changing a plant profile, starting choice, light time, or trigger invalidates the old preview, so select Create plan preview again. Reset builder restores only the form and draft phase defaults; it does not stop or erase Mary’s saved plan. Select StandBy to pause the current plan. To replace it, preview and save a new plan—Save automatically enters StandBy, turns the grow lights off, and overwrites the previous uploaded plan. Select Enter Growing when you are ready to run the replacement.</p>
         </article>
       </div>
     </section>
@@ -1104,6 +1114,10 @@
         <details>
           <summary>Does saving a grow plan start the grow?</summary>
           <p>No. Saving deliberately leaves Mary in StandBy. Select Enter Growing separately and wait for the green confirmed state.</p>
+        </details>
+        <details>
+          <summary>How do I pause, replace, or reset a grow plan?</summary>
+          <p>Select <strong>StandBy</strong> to pause the plan currently saved on Mary; the plan remains available to resume with Enter Growing. To replace it, create and preview a new plan, then save it. Save automatically enters StandBy, turns the grow lights off, and overwrites the previous uploaded plan, so entering StandBy first is optional. <strong>Reset builder</strong> resets only the editor draft and does not affect the plan already saved on Mary.</p>
         </details>
         <details>
           <summary>Do phases and light settings change automatically?</summary>

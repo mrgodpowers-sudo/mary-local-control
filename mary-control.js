@@ -1491,17 +1491,47 @@ async function runCommand(input) {
     }
 
     const confirmed = reportedMode === requestedMode;
+    let standbyLightsOffAccepted = true;
+    if (confirmed && requestedMode === 'StandBy') {
+      if (!device.functions.includes('setGrowLED')) {
+        standbyLightsOffAccepted = false;
+      } else {
+        try {
+          // Firmware 4014 can restore the prior grow-light level as the
+          // StandBy transition completes. Send the explicit all-channels-off
+          // command after mode confirmation so StandBy is a genuinely dark
+          // maintenance state.
+          const lightsOff = await invokeDeviceFunction(
+            device,
+            'setGrowLED',
+            '111111,000000000000'
+          );
+          standbyLightsOffAccepted = Number(lightsOff.return_value) >= 0;
+        } catch {
+          standbyLightsOffAccepted = false;
+        }
+      }
+    }
+    const fullyConfirmed = confirmed && standbyLightsOffAccepted;
     recordActivity(
-      confirmed ? 'success' : 'warning',
-      confirmed
-        ? `System mode confirmed: ${requestedMode}`
+      fullyConfirmed ? 'success' : 'warning',
+      fullyConfirmed
+        ? requestedMode === 'StandBy'
+          ? 'System mode confirmed: StandBy; grow lights off requested'
+          : `System mode confirmed: ${requestedMode}`
+        : confirmed && requestedMode === 'StandBy'
+          ? 'StandBy mode confirmed, but the grow-light off command was not accepted'
         : `System mode was not changed to ${requestedMode}; Mary reports ${reportedMode || 'unknown'}`
     );
     return {
-      ok: confirmed,
+      ok: fullyConfirmed,
       returnValue: result.return_value,
-      message: confirmed
-        ? `Mary confirmed ${requestedMode} mode`
+      message: fullyConfirmed
+        ? requestedMode === 'StandBy'
+          ? 'Mary confirmed StandBy mode and accepted the grow-lights-off command'
+          : `Mary confirmed ${requestedMode} mode`
+        : confirmed && requestedMode === 'StandBy'
+          ? 'Mary entered StandBy, but did not accept the grow-lights-off command'
         : `Mary did not confirm ${requestedMode} mode and reports ${reportedMode || 'an unknown mode'}`
     };
   }
