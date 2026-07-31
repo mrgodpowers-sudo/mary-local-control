@@ -13,7 +13,7 @@ You do not need Git, Node.js, or programming experience to use the Windows
 installer.
 
 1. Open the [latest Mary Local Control release](https://github.com/mrgodpowers-sudo/mary-local-control/releases/latest).
-2. Under **Assets**, download `Mary-Local-Control-Setup-0.3.3.exe`. Do not
+2. Under **Assets**, download `Mary-Local-Control-Setup-0.3.4.exe`. Do not
    download the **Source code** ZIP files unless you intend to work on the
    software.
 3. Optionally download `CHECKSUMS.txt` from the same release. It lets you verify
@@ -42,21 +42,15 @@ Before allowing the installer to run:
 3. Verify its SHA-256 checksum in PowerShell:
 
    ```powershell
-   (Get-FileHash .\Mary-Local-Control-Setup-0.3.3.exe -Algorithm SHA256).Hash
+   (Get-FileHash .\Mary-Local-Control-Setup-0.3.4.exe -Algorithm SHA256).Hash
    ```
 
-   For version 0.3.3, the result must be:
-
-   ```text
-   71270508B4FF066B28140833846DCBE8367D58AB7A39AEB20D8B2E489629BB6C
-   ```
-
-   It must also match the release's `CHECKSUMS.txt`. If it does not match, do
-   not run the file.
+   The result must exactly match the value in the release's `CHECKSUMS.txt`.
+   If it does not match, do not run the file.
 
 After those checks, if SmartScreen still displays **Windows protected your
 PC**, select **More info**, confirm that the app name is
-`Mary-Local-Control-Setup-0.3.3.exe`, and select **Run anyway**. Do not disable
+`Mary-Local-Control-Setup-0.3.4.exe`, and select **Run anyway**. Do not disable
 your antivirus globally. If your antivirus reports a specific confirmed
 threat rather than only an unsigned, unknown, or low-reputation application,
 stop and report the exact detection before making an exception.
@@ -203,16 +197,16 @@ operations do not overwrite them.
 
 ### Current community installer
 
-The current source and installer version is **0.3.3**:
+The current source and installer version is **0.3.4**:
 
 ```text
-Mary-Local-Control-Setup-0.3.3.exe
+Mary-Local-Control-Setup-0.3.4.exe
 ```
 
 Verify a downloaded copy in PowerShell:
 
 ```powershell
-(Get-FileHash .\Mary-Local-Control-Setup-0.3.3.exe -Algorithm SHA256).Hash
+(Get-FileHash .\Mary-Local-Control-Setup-0.3.4.exe -Algorithm SHA256).Hash
 ```
 
 Compare the result with the published value in

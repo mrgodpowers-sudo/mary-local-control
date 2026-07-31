@@ -5,7 +5,7 @@
   #error OutputDir must be supplied by build-installer.ps1
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.3.3"
+  #define AppVersion "0.3.4"
 #endif
 
 #define AppName "Mary Local Control"
