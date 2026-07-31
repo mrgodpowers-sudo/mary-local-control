@@ -674,7 +674,7 @@
         </details>
         <details>
           <summary>Windows does not detect P1 over USB</summary>
-          <p>Use a data-capable Micro-USB cable, try another USB port, and connect only one cabinet. On an early one-button cabinet, the port faces upward beneath the top cover. The cover LED wires can remain connected if the cover is supported and the cable is kept clear of fan blades.</p>
+          <p>Use a data-capable Micro-USB cable, try another USB port, and connect only one cabinet. On the early cabinet, the only external button is Reset, but the internal controller board has separate Reset and Setup buttons. Its Micro-USB port faces straight upward beneath the top cover and cannot be reached from outside. The cover LED wires can remain connected if the cover is supported and the cable is kept clear of fan blades.</p>
         </details>
       </div>
     </section>
@@ -714,15 +714,15 @@
             <label class="layout-option">
               <input type="radio" name="maryLayout" value="early-hidden-usb" checked>
               <span>
-                <strong>One outside button, hidden USB</strong>
-                <small>Early cabinet. The Micro-USB port faces upward under the removable top cover.</small>
+                <strong>One external Reset button, internal USB</strong>
+                <small>Inside, the board has Reset and Setup buttons and an upward-facing Micro-USB port.</small>
               </span>
             </label>
             <label class="layout-option">
               <input type="radio" name="maryLayout" value="two-button">
               <span>
-                <strong>Reset and Setup buttons</strong>
-                <small>PlantMonCTL v1.2 style board. Its edge-mounted USB may be accessible from outside.</small>
+                <strong>Exterior-access button/USB layout</strong>
+                <small>Reset and Setup controls and an edge-mounted USB port may be reachable from outside.</small>
               </span>
             </label>
             <label class="layout-option">
@@ -734,7 +734,7 @@
             </label>
           </div>
           <div class="setup-instruction" id="setupLayoutInstruction">
-            Unplug cabinet power. Remove the four Phillips screws along the upper rear edge, lift off the top cover, and find the upward-facing Micro-USB port beneath the wire bundle. The top-cover LED wires can stay connected; support the cover so no wires are pulled. Keep the cable clear of all fan blades.
+            Unplug cabinet power. Remove the four Phillips screws along the upper rear edge and lift off the top cover. Beneath the wire bundle, the internal board has separate Reset and Setup buttons and a Micro-USB port that faces straight upward; the port is not accessible from outside. Connect the cable without pressing either board button. The top-cover LED wires can stay connected; support the cover so no wires are pulled. Keep the cable clear of all fan blades.
           </div>
           <label class="setup-check">
             <input id="setupPhysicalSafety" type="checkbox">
@@ -861,8 +861,8 @@
         </div>
       </div>
       <ol class="guide-steps panel">
-        <li><strong>Open Set up a Mary.</strong><span>Select the one-button hidden-USB layout, the two-button layout, or Not sure. The directions adapt without changing the electronic process.</span></li>
-        <li><strong>Connect one cabinet over USB.</strong><span>On the early model, unplug cabinet power before removing the four-screw top cover. The top-cover LED wires do not need to be unplugged; support the cover so they are not strained. Windows can detect P1 from USB even though the cabinet’s lights remain off.</span></li>
+        <li><strong>Open Set up a Mary.</strong><span>Select the one-external-Reset-button/internal-USB layout, the exterior-access layout, or Not sure. The directions adapt without changing the electronic process.</span></li>
+        <li><strong>Connect one cabinet over USB.</strong><span>On the early model, unplug cabinet power before removing the four-screw top cover. The internal board has separate Reset and Setup buttons, but the upward-facing Micro-USB port is the part you need; do not press either button unless the wizard specifically instructs you to. The top-cover LED wires do not need to be unplugged; support the cover so they are not strained. Windows can detect P1 from USB even though the cabinet’s lights remain off.</span></li>
         <li><strong>Detect Mary and read its ID.</strong><span>The wizard finds the COM connection automatically and reads that cabinet’s unique 24-character Particle ID. Do not copy an ID from another cabinet.</span></li>
         <li><strong>Install the local server connection.</strong><span>This replaces the discontinued cloud destination with this computer’s private Mary server. The necessary USB mode is requested electronically; a visible yellow cabinet light is not required.</span></li>
         <li><strong>Send 2.4 GHz Wi-Fi settings.</strong><span>The password is used only for the USB transfer and immediately deleted. Combined 2.4/5 GHz Wi-Fi is acceptable when the router allows older 2.4 GHz devices.</span></li>

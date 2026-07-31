@@ -113,8 +113,9 @@ opens the dashboard.
 Each cabinet has its own Particle device identity and must be enrolled once.
 Open the dashboard and select **Set up a Mary**. The wizard:
 
-1. Gives access directions for either the early one-button/hidden-USB cabinet
-   or the two-button PlantMonCTL v1.2 layout.
+1. Gives access directions for either the early cabinet with one exterior
+   **Reset** button and an internal upward-facing USB port, or a layout whose
+   controls and edge-mounted USB may be accessible from outside.
 2. Detects the Particle P1 serial connection instead of assuming a COM port.
 3. Reads that cabinet's own 24-character Particle ID.
 4. Installs this computer's local server key over USB.
@@ -125,12 +126,17 @@ Connect only one Mary or Particle device during the server-key step. A visible
 yellow cabinet light is not required; the wizard requests the necessary USB
 mode electronically and verifies the result from the USB tools.
 
-For the early cabinet, unplug normal cabinet power before removing the top
-cover. Remove the four Phillips screws along the upper rear edge, lift the cover,
-and locate the upward-facing Micro-USB port beneath the wire bundle. Keep the
-cable clear of the grow-light cooling fans. The top-cover LED wires do not need
-to be unplugged; support the cover so the wiring is not strained. USB alone can
-make Windows detect `P1` even though the cabinet lights remain off.
+For the early cabinet, the only exterior button is the cabinet's **Reset**
+button. The internal controller board has separate **Reset** and **Setup**
+pushbuttons. Unplug normal cabinet power before removing the top cover.
+Remove the four Phillips screws along the upper rear edge, lift the cover, and
+locate the Micro-USB port beneath the wire bundle. The socket faces straight
+upward from the board rather than outward from its edge, so it can be reached
+only after opening the top cover. Connect the cable without pressing either
+board button unless the wizard specifically tells you to. Keep the cable clear
+of the grow-light cooling fans. The top-cover LED wires do not need to be
+unplugged; support the cover so the wiring is not strained. USB alone can make
+Windows detect `P1` even though the cabinet lights remain off.
 
 After reconnecting normal cabinet power, wait 2 to 5 minutes before deciding
 that the final top-light state is red. Some early cabinets hold red for about 30

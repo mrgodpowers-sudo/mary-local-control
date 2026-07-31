@@ -1119,13 +1119,13 @@ function updateLayoutInstruction() {
   const layout = selectedMaryLayout();
   if (layout === 'early-hidden-usb') {
     elements.setupLayoutInstruction.textContent =
-      'Unplug cabinet power. Remove the four Phillips screws along the upper rear edge, lift off the top cover, and find the upward-facing Micro-USB port beneath the wire bundle. The top-cover LED wires can stay connected; support the cover so no wires are pulled. Keep the cable clear of all fan blades.';
+      'Unplug cabinet power. Remove the four Phillips screws along the upper rear edge and lift off the top cover. Beneath the wire bundle, the internal board has separate Reset and Setup buttons and a Micro-USB port that faces straight upward; the port is not accessible from outside. Connect the cable without pressing either board button. The top-cover LED wires can stay connected; support the cover so no wires are pulled. Keep the cable clear of all fan blades.';
   } else if (layout === 'two-button') {
     elements.setupLayoutInstruction.textContent =
-      'Unplug cabinet power and inspect the outside edge near the Reset and Setup buttons for the board’s edge-mounted Micro-USB port. Use the outside opening if it is accessible; do not remove a panel unless the enclosure blocks the port.';
+      'Unplug cabinet power and inspect the exterior near the Reset and Setup controls for an edge-mounted Micro-USB opening. Use the outside opening only if the port is actually reachable; do not remove a panel unless the enclosure blocks access.';
   } else {
     elements.setupLayoutInstruction.textContent =
-      'Unplug cabinet power before opening anything. First inspect for an exterior Micro-USB opening. If none exists and the cabinet has one outside button, the port is likely under the four-screw top cover, facing upward beneath the wire bundle. The top-cover LED wires can stay connected if the cover is supported.';
+      'Unplug cabinet power before opening anything. First inspect for an exterior Micro-USB opening. If none exists and the cabinet has one external Reset button, remove the four-screw top cover and look beneath the wire bundle. The internal board may have separate Reset and Setup buttons beside a Micro-USB port that faces straight upward and is accessible only from inside. Connect the cable without pressing either board button. The top-cover LED wires can stay connected if the cover is supported.';
   }
 }
 
